@@ -6,17 +6,29 @@ All claims, people and policies in this repository are synthetic. Policy wording
 
 ## Status
 
-Milestone 1 of 10: project setup.
+Milestone 2 of 10: claims are stored in PostgreSQL.
 
 ## Development
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.12.
+Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Docker.
 
 ```bash
 uv sync
 uv run pre-commit install
-uv run ruff check && uv run ruff format --check && uv run mypy src && uv run pytest
+docker compose up -d --wait
+uv run alembic upgrade head
+uv run fastapi dev src/claims_copilot/main.py
 ```
+
+The API docs are at http://localhost:8000/docs. PostgreSQL listens on port 5433. The password in `docker-compose.yml` is for local development only; set `DATABASE_URL` to use another database.
+
+Run the checks:
+
+```bash
+uv run ruff check && uv run ruff format --check && uv run mypy src tests && uv run pytest
+```
+
+Integration tests use a separate `claims_test` database and are skipped when PostgreSQL is not running.
 
 ## License
 

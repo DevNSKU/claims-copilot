@@ -1,0 +1,46 @@
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine, make_url, text
+from sqlalchemy.exc import OperationalError
+
+from claims_copilot.config import Settings
+from claims_copilot.db.session import make_engine
+
+ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
+TEST_DATABASE = "claims_test"
+
+
+@pytest.fixture(scope="session")
+def test_database_url() -> str:
+    url = make_url(Settings().database_url)
+    admin = make_engine(url.render_as_string(hide_password=False))
+    try:
+        with admin.connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+            connection.execute(text(f"DROP DATABASE IF EXISTS {TEST_DATABASE}"))
+            connection.execute(text(f"CREATE DATABASE {TEST_DATABASE}"))
+    except OperationalError:
+        if os.environ.get("CI"):
+            raise
+        pytest.skip("PostgreSQL is not running; start it with: docker compose up -d --wait")
+    finally:
+        admin.dispose()
+
+    test_url = url.set(database=TEST_DATABASE).render_as_string(hide_password=False)
+    config = Config(ALEMBIC_INI)
+    config.attributes["database_url"] = test_url
+    command.upgrade(config, "head")
+    return test_url
+
+
+@pytest.fixture
+def engine(test_database_url: str) -> Iterator[Engine]:
+    engine = make_engine(test_database_url)
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE claims, payees"))
+    yield engine
+    engine.dispose()
