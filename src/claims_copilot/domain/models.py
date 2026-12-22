@@ -1,0 +1,150 @@
+"""Domain models for Claims Copilot. Money is always Decimal, never float."""
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator
+
+TwoDecimals = PlainSerializer(lambda value: f"{value:.2f}", return_type=str, when_used="json")
+Money = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2), TwoDecimals]
+SharePercent = Annotated[Decimal, Field(gt=0, le=100, max_digits=5, decimal_places=2), TwoDecimals]
+PolicyNumber = Annotated[str, Field(pattern=r"^POL-\d{8}$")]
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class ClaimStatus(StrEnum):
+    RECEIVED = "RECEIVED"
+    EXTRACTED = "EXTRACTED"
+    NEEDS_INFO = "NEEDS_INFO"
+    PROPOSED = "PROPOSED"
+    PAID = "PAID"
+    REJECTED = "REJECTED"
+
+
+class PayeeRole(StrEnum):
+    INSURED = "insured"
+    MORTGAGEE = "mortgagee"
+    CONTRACTOR = "contractor"
+    OTHER = "other"
+
+
+class UserRole(StrEnum):
+    ADJUSTER = "adjuster"
+    VIEWER = "viewer"
+
+
+class DecisionAction(StrEnum):
+    APPROVE = "approve"
+    REJECT = "reject"
+    REQUEST_INFO = "request_info"
+
+
+class ActorKind(StrEnum):
+    USER = "user"
+    SYSTEM = "system"
+    AI = "ai"
+
+
+class DomainModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Payee(DomainModel):
+    name: str = Field(min_length=1, max_length=200)
+    role: PayeeRole
+    share_percent: SharePercent
+
+
+class ClaimCreate(DomainModel):
+    policy_number: PolicyNumber
+    claimant_name: str = Field(min_length=1, max_length=200)
+    loss_date: date
+    reported_amount: Money
+    description: str = Field(min_length=1, max_length=5000)
+    payees: list[Payee] = Field(min_length=1)
+
+    @field_validator("loss_date")
+    @classmethod
+    def loss_date_not_in_future(cls, value: date) -> date:
+        if value > date.today():
+            raise ValueError("loss date cannot be in the future")
+        return value
+
+    @field_validator("payees")
+    @classmethod
+    def shares_add_up_to_100(cls, payees: list[Payee]) -> list[Payee]:
+        total = sum((payee.share_percent for payee in payees), Decimal("0"))
+        if total != Decimal("100"):
+            raise ValueError(f"payee shares must add up to 100, got {total}")
+        return payees
+
+
+class Claim(ClaimCreate):
+    id: UUID = Field(default_factory=uuid4)
+    status: ClaimStatus = ClaimStatus.RECEIVED
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class ExtractedText(DomainModel):
+    value: str | None = None
+    evidence: str | None = None
+
+
+class ExtractedDate(DomainModel):
+    raw: str | None = None
+    value: date | None = None
+    evidence: str | None = None
+
+
+class ExtractedMoney(DomainModel):
+    raw: str | None = None
+    value: Decimal | None = None
+    evidence: str | None = None
+
+
+class ClaimExtraction(DomainModel):
+    policy_number: ExtractedText = Field(default_factory=ExtractedText)
+    claimant_name: ExtractedText = Field(default_factory=ExtractedText)
+    loss_date: ExtractedDate = Field(default_factory=ExtractedDate)
+    reported_amount: ExtractedMoney = Field(default_factory=ExtractedMoney)
+    description: ExtractedText = Field(default_factory=ExtractedText)
+    payee_names: list[ExtractedText] = Field(default_factory=list)
+
+
+class Decision(DomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    claim_id: UUID
+    proposal_id: UUID | None = None
+    action: DecisionAction
+    reason: str | None = None
+    split: list[Payee] | None = None
+    split_changed: bool = False
+    decided_by: UUID
+    decided_at: datetime = Field(default_factory=utc_now)
+
+
+class Payment(DomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    decision_id: UUID
+    payee_name: str
+    amount: Money
+    currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+    status: str = "created"
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class AuditEvent(DomainModel):
+    claim_id: UUID | None = None
+    actor_kind: ActorKind
+    actor_user_id: UUID | None = None
+    action: str
+    before: dict[str, Any] | None = None
+    after: dict[str, Any] | None = None
+    request_id: str | None = None
+    at: datetime = Field(default_factory=utc_now)
