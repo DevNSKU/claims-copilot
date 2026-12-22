@@ -6,10 +6,11 @@ from enum import StrEnum
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator
 
-Money = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
-SharePercent = Annotated[Decimal, Field(gt=0, le=100, max_digits=5, decimal_places=2)]
+TwoDecimals = PlainSerializer(lambda value: f"{value:.2f}", return_type=str, when_used="json")
+Money = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2), TwoDecimals]
+SharePercent = Annotated[Decimal, Field(gt=0, le=100, max_digits=5, decimal_places=2), TwoDecimals]
 PolicyNumber = Annotated[str, Field(pattern=r"^POL-\d{8}$")]
 
 
