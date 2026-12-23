@@ -6,6 +6,7 @@ import pytest
 from generate_claims import MISSING, OUTPUT, SampleClaim, amount_in_words, generate, write_date
 
 from claims_copilot.domain.models import ClaimCreate, Payee, PayeeRole
+from claims_copilot.ingest.document import read_document
 
 CLAIMS = generate()
 
@@ -14,9 +15,17 @@ def test_saved_files_match_the_generator() -> None:
     expected = {f"{claim.name}.txt": claim.email for claim in CLAIMS}
     expected |= {f"{claim.name}.json": claim.answers() for claim in CLAIMS}
 
-    saved = {path.name: path.read_text(encoding="utf-8") for path in OUTPUT.iterdir()}
+    text_files = [path for path in OUTPUT.iterdir() if path.suffix != ".pdf"]
+    saved = {path.name: path.read_text(encoding="utf-8") for path in text_files}
 
     assert saved == expected
+
+
+@pytest.mark.parametrize("claim", CLAIMS, ids=lambda claim: claim.name)
+def test_pdf_has_the_same_words_as_the_email(claim: SampleClaim) -> None:
+    text = read_document((OUTPUT / f"{claim.name}.pdf").read_bytes())
+
+    assert text.split() == claim.email.split()
 
 
 def test_there_are_40_different_claims() -> None:

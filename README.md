@@ -41,7 +41,7 @@ Run the checks:
 uv run ruff check && uv run ruff format --check && uv run mypy src tests scripts && uv run pytest
 ```
 
-`data/claims` has 40 synthetic claim emails (`.txt`), each with the correct answers (`.json`), for measuring how well the AI reads a claim. `uv run python scripts/generate_claims.py` writes the same files every time.
+`data/claims` has 40 synthetic claim emails (`.txt` and `.pdf`), each with the correct answers (`.json`), for measuring how well the AI reads a claim. `uv run python scripts/generate_claims.py` writes the same claims every time.
 
 `uv run python scripts/score_extraction.py --count 3` lets Claude read some of these emails and marks its answers. It uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). The tests never call the real API.
 
