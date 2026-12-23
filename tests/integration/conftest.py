@@ -12,7 +12,7 @@ from sqlalchemy.exc import OperationalError
 from claims_copilot.config import Settings
 from claims_copilot.db.repositories import PostgresClaimRepository
 from claims_copilot.db.session import make_engine, make_session_factory
-from claims_copilot.db.tables import UserRow
+from claims_copilot.db.tables import Base, UserRow
 from claims_copilot.domain.models import ActorKind, Claim, ClaimStatus
 
 from .factories import make_claim
@@ -46,10 +46,9 @@ def test_database_url() -> str:
 @pytest.fixture
 def engine(test_database_url: str) -> Iterator[Engine]:
     engine = make_engine(test_database_url)
+    tables = ", ".join(Base.metadata.tables)
     with engine.begin() as connection:
-        connection.execute(
-            text("TRUNCATE users, claims, payees, decisions, payments, audit_events")
-        )
+        connection.execute(text(f"TRUNCATE {tables}"))
     yield engine
     engine.dispose()
 
