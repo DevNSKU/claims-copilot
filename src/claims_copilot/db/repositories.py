@@ -1,13 +1,15 @@
 """Claim storage: PostgreSQL for the app, in memory for fast API tests."""
 
+from collections.abc import Sequence
 from typing import Protocol
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
-from claims_copilot.db.tables import ClaimRow, PayeeRow
-from claims_copilot.domain.models import Claim, ClaimStatus, Payee, PayeeRole
+from claims_copilot.db.tables import AuditEventRow, ClaimRow, PayeeRow
+from claims_copilot.domain.models import ActorKind, AuditEvent, Claim, ClaimStatus, Payee, PayeeRole
+from claims_copilot.domain.states import check_transition
 
 
 class ClaimRepository(Protocol):
@@ -84,7 +86,54 @@ class PostgresClaimRepository:
     def add(self, claim: Claim) -> Claim:
         with self._sessions.begin() as session:
             session.add(to_row(claim))
+            session.flush()
+            session.add(
+                AuditEventRow(
+                    claim_id=claim.id,
+                    actor_kind=ActorKind.SYSTEM.value,
+                    action="claim_created",
+                    after={"status": claim.status.value},
+                )
+            )
         return claim
+
+    def change_status(self, claim_id: UUID, new: ClaimStatus, actor: ActorKind) -> Claim | None:
+        with self._sessions.begin() as session:
+            row = session.get(ClaimRow, claim_id, with_for_update=True)
+            if row is None:
+                return None
+            current = ClaimStatus(row.status)
+            check_transition(current, new)
+            row.status = new.value
+            session.add(
+                AuditEventRow(
+                    claim_id=claim_id,
+                    actor_kind=actor.value,
+                    action="status_changed",
+                    before={"status": current.value},
+                    after={"status": new.value},
+                )
+            )
+            return to_claim(row)
+
+    def history(self, claim_id: UUID) -> Sequence[AuditEvent]:
+        events = (
+            select(AuditEventRow)
+            .where(AuditEventRow.claim_id == claim_id)
+            .order_by(AuditEventRow.id)
+        )
+        with self._sessions() as session:
+            return [
+                AuditEvent(
+                    claim_id=row.claim_id,
+                    actor_kind=ActorKind(row.actor_kind),
+                    action=row.action,
+                    before=row.before,
+                    after=row.after,
+                    at=row.at,
+                )
+                for row in session.scalars(events)
+            ]
 
     def get(self, claim_id: UUID) -> Claim | None:
         with self._sessions() as session:

@@ -6,7 +6,7 @@ All claims, people and policies in this repository are synthetic. Policy wording
 
 ## Status
 
-Milestone 2 of 10: claims are stored in PostgreSQL.
+Milestone 2 of 10: claims are stored in PostgreSQL, with status rules and a history of changes.
 
 ## Development
 

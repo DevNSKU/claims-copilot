@@ -9,7 +9,8 @@ from sqlalchemy import Engine, make_url, text
 from sqlalchemy.exc import OperationalError
 
 from claims_copilot.config import Settings
-from claims_copilot.db.session import make_engine
+from claims_copilot.db.repositories import PostgresClaimRepository
+from claims_copilot.db.session import make_engine, make_session_factory
 
 ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
 TEST_DATABASE = "claims_test"
@@ -41,6 +42,11 @@ def test_database_url() -> str:
 def engine(test_database_url: str) -> Iterator[Engine]:
     engine = make_engine(test_database_url)
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE claims, payees"))
+        connection.execute(text("TRUNCATE claims, payees, audit_events"))
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def repository(engine: Engine) -> PostgresClaimRepository:
+    return PostgresClaimRepository(make_session_factory(engine))
