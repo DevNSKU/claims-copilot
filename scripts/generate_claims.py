@@ -1,14 +1,19 @@
-"""Write synthetic claim emails and the correct answers for each one.
+"""Write synthetic claim emails, as text and PDF, and the correct answers for each one.
 
 The same seed always gives the same files: uv run python scripts/generate_claims.py
 """
 
 import json
+import textwrap
 from dataclasses import dataclass
 from datetime import date, timedelta
+from io import BytesIO
 from pathlib import Path
 from random import Random
 from typing import Any
+
+from reportlab.lib.pagesizes import LETTER
+from reportlab.pdfgen.canvas import Canvas
 
 SEED = 2026
 COUNT = 40
@@ -204,6 +209,20 @@ def make_claim(
     return SampleClaim(f"claim-{number:03d}", email, traits, truth)
 
 
+def to_pdf(email: str) -> bytes:
+    """Print the email on one page, wrapping long lines."""
+    output = BytesIO()
+    canvas = Canvas(output, pagesize=LETTER, invariant=1)
+    page = canvas.beginText(72, LETTER[1] - 72)
+    page.setFont("Helvetica", 11)
+    for line in email.splitlines():
+        for part in textwrap.wrap(line, width=80, break_on_hyphens=False) or [""]:
+            page.textLine(part)
+    canvas.drawText(page)
+    canvas.save()
+    return output.getvalue()
+
+
 def generate(seed: int = SEED, count: int = COUNT) -> list[SampleClaim]:
     rng = Random(seed)
     missing = MISSING * EACH_MISSING
@@ -224,6 +243,7 @@ def main() -> None:
     claims = generate()
     for claim in claims:
         (OUTPUT / f"{claim.name}.txt").write_text(claim.email, encoding="utf-8")
+        (OUTPUT / f"{claim.name}.pdf").write_bytes(to_pdf(claim.email))
         (OUTPUT / f"{claim.name}.json").write_text(claim.answers(), encoding="utf-8")
     print(f"Wrote {len(claims)} claims to {OUTPUT}")
 
