@@ -71,10 +71,18 @@ class DomainModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-class Payee(DomainModel):
+class PayeeCreate(DomainModel):
     name: str = Field(min_length=1, max_length=200)
     role: PayeeRole
     share_percent: SharePercent
+
+
+class Payee(DomainModel):
+    """A saved payee. The role and share stay empty until someone decides them."""
+
+    name: str = Field(min_length=1, max_length=200)
+    role: PayeeRole | None = None
+    share_percent: SharePercent | None = None
 
 
 class ClaimCreate(DomainModel):
@@ -84,7 +92,7 @@ class ClaimCreate(DomainModel):
     reported_amount: Money
     currency: Currency = Currency.USD
     description: str = Field(min_length=1, max_length=5000)
-    payees: list[Payee] = Field(min_length=1)
+    payees: list[PayeeCreate] = Field(min_length=1)
 
     @field_validator("loss_date")
     @classmethod
@@ -95,45 +103,11 @@ class ClaimCreate(DomainModel):
 
     @field_validator("payees")
     @classmethod
-    def shares_add_up_to_100(cls, payees: list[Payee]) -> list[Payee]:
+    def shares_add_up_to_100(cls, payees: list[PayeeCreate]) -> list[PayeeCreate]:
         total = sum((payee.share_percent for payee in payees), Decimal("0"))
         if total != Decimal("100"):
             raise ValueError(f"payee shares must add up to 100, got {total}")
         return payees
-
-
-class ClaimDocument(DomainModel):
-    id: UUID = Field(default_factory=uuid4)
-    kind: DocumentKind
-    filename: str = Field(min_length=1, max_length=200)
-    size_bytes: int = Field(gt=0)
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    created_at: datetime = Field(default_factory=utc_now)
-
-
-class Claim(DomainModel):
-    """A saved claim. A claim that starts from a document has no details until it is read."""
-
-    policy_number: PolicyNumber | None = None
-    claimant_name: str | None = None
-    loss_date: date | None = None
-    reported_amount: Money | None = None
-    currency: Currency = Currency.USD
-    description: str | None = None
-    payees: list[Payee] = Field(default_factory=list)
-    documents: list[ClaimDocument] = Field(default_factory=list)
-    id: UUID = Field(default_factory=uuid4)
-    claim_number: str | None = Field(default=None, description="Set when the claim is saved.")
-    status: ClaimStatus = ClaimStatus.RECEIVED
-    version: int = Field(default=1, ge=1, description="Goes up by one on every change.")
-    created_at: datetime = Field(default_factory=utc_now)
-    updated_at: datetime = Field(default_factory=lambda data: data["created_at"])
-
-    @property
-    def missing_details(self) -> list[str]:
-        details = ("policy_number", "claimant_name", "loss_date", "reported_amount", "description")
-        missing = [name for name in details if getattr(self, name) is None]
-        return missing if self.payees else [*missing, "payees"]
 
 
 Evidence = Annotated[
@@ -182,6 +156,49 @@ class ClaimExtraction(DomainModel):
     payee_names: list[ExtractedText] = Field(
         default_factory=list, description="Everyone the document asks to be paid."
     )
+
+
+class SavedExtraction(DomainModel):
+    """What the AI read, kept as it was, with what was missing or failed a check."""
+
+    fields: ClaimExtraction | None
+    missing: list[str]
+    problems: list[str]
+
+
+class ClaimDocument(DomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    kind: DocumentKind
+    filename: str = Field(min_length=1, max_length=200)
+    size_bytes: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class Claim(DomainModel):
+    """A saved claim. A claim that starts from a document has no details until it is read."""
+
+    policy_number: PolicyNumber | None = None
+    claimant_name: str | None = None
+    loss_date: date | None = None
+    reported_amount: Money | None = None
+    currency: Currency = Currency.USD
+    description: str | None = None
+    payees: list[Payee] = Field(default_factory=list)
+    documents: list[ClaimDocument] = Field(default_factory=list)
+    extraction: SavedExtraction | None = None
+    id: UUID = Field(default_factory=uuid4)
+    claim_number: str | None = Field(default=None, description="Set when the claim is saved.")
+    status: ClaimStatus = ClaimStatus.RECEIVED
+    version: int = Field(default=1, ge=1, description="Goes up by one on every change.")
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=lambda data: data["created_at"])
+
+    @property
+    def missing_details(self) -> list[str]:
+        details = ("policy_number", "claimant_name", "loss_date", "reported_amount", "description")
+        missing = [name for name in details if getattr(self, name) is None]
+        return missing if self.payees else [*missing, "payees"]
 
 
 class DecisionRequest(DomainModel):

@@ -27,6 +27,14 @@ Use `code` in programs. `detail` is written for people and can change.
 
 **Status 405.** The address exists but does not support this method, for example `DELETE` on a claim. Claims cannot be deleted.
 
+## wrong_status
+
+**Status 409.** The claim's status does not allow this. For example, a document can be read only while its claim is `RECEIVED`.
+
+## no_document
+
+**Status 409.** The claim was not started from a file, so there is nothing to read.
+
 ## request_too_large
 
 **Status 413.** The whole request is larger than the API accepts. A file can be up to 5 MB.
@@ -71,3 +79,7 @@ Correct those fields and send the request again.
 ## service_unavailable
 
 **Status 503.** `/health` returns this when the API cannot reach the database. Try again shortly. With Docker Compose, check the database with `docker compose ps`.
+
+## ai_unavailable
+
+**Status 503.** The AI could not be used, for example because it did not answer in time or the API has no Claude credentials. The claim has not changed. The cause is in the server logs.

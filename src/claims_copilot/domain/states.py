@@ -1,6 +1,6 @@
 """Which claim status can follow which. PAID and REJECTED are final."""
 
-from claims_copilot.domain.models import ClaimStatus, DecisionAction
+from claims_copilot.domain.models import Claim, ClaimStatus, DecisionAction
 
 ALLOWED_TRANSITIONS: dict[ClaimStatus, frozenset[ClaimStatus]] = {
     ClaimStatus.RECEIVED: frozenset({ClaimStatus.EXTRACTED, ClaimStatus.NEEDS_INFO}),
@@ -32,6 +32,13 @@ class MissingDetailsError(Exception):
         self.missing = missing
 
 
+class WrongStatusError(Exception):
+    def __init__(self, current: ClaimStatus) -> None:
+        super().__init__(
+            f"Only a claim with status {ClaimStatus.RECEIVED} can be read. This one is {current}."
+        )
+
+
 class DecisionRequiredError(Exception):
     def __init__(self, new: ClaimStatus) -> None:
         super().__init__(f"A claim becomes {new} only through an adjuster's decision.")
@@ -48,3 +55,13 @@ class InvalidTransitionError(Exception):
 def check_transition(current: ClaimStatus, new: ClaimStatus) -> None:
     if new not in ALLOWED_TRANSITIONS[current]:
         raise InvalidTransitionError(current, new)
+
+
+def missing_for(claim: Claim, new: ClaimStatus) -> list[str]:
+    """What the claim still needs before it can have the new status."""
+    if new in DETAILS_OPTIONAL_STATUSES:
+        return []
+    undecided = any(payee.role is None or payee.share_percent is None for payee in claim.payees)
+    if new == ClaimStatus.PROPOSED and undecided:
+        return [*claim.missing_details, "payee roles and shares"]
+    return claim.missing_details

@@ -84,10 +84,13 @@ class ClaimRow(Base):
     reported_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     currency: Mapped[str] = mapped_column(CHAR(3), server_default=text("'USD'"))
     description: Mapped[str | None] = mapped_column(Text)
+    extraction: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    payees: Mapped[list["PayeeRow"]] = relationship(order_by="PayeeRow.position")
+    payees: Mapped[list["PayeeRow"]] = relationship(
+        order_by="PayeeRow.position", cascade="all, delete-orphan"
+    )
     documents: Mapped[list["ClaimDocumentRow"]] = relationship(
         order_by="ClaimDocumentRow.created_at"
     )
@@ -105,8 +108,8 @@ class PayeeRow(Base):
     claim_id: Mapped[UUID] = mapped_column(ForeignKey("claims.id"))
     position: Mapped[int]
     name: Mapped[str] = mapped_column(Text)
-    role: Mapped[str] = mapped_column(Text)
-    share_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    role: Mapped[str | None] = mapped_column(Text)
+    share_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
 
 
 class ClaimDocumentRow(Base):

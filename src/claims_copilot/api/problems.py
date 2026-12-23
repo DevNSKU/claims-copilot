@@ -1,5 +1,6 @@
 """RFC 9457 problem details: one error shape for every API error."""
 
+import logging
 from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 from typing import Any
@@ -9,7 +10,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from claims_copilot.db.repositories import NoDocumentError
+from claims_copilot.domain.states import WrongStatusError
 from claims_copilot.ingest.document import MAX_BYTES, DocumentError, DocumentProblem
+from claims_copilot.llm.base import LLMError
+
+logger = logging.getLogger(__name__)
 
 ERRORS_URL = "https://github.com/DevNSKU/claims-copilot/blob/main/docs/errors.md"
 DOCUMENT_STATUS = {
@@ -104,6 +110,24 @@ async def handle_document_error(request: Request, exc: Exception) -> JSONRespons
     return problem(request, DOCUMENT_STATUS[exc.problem], code, str(exc))
 
 
+async def handle_wrong_status(request: Request, exc: Exception) -> JSONResponse:
+    return problem(request, HTTPStatus.CONFLICT, "wrong_status", str(exc))
+
+
+async def handle_no_document(request: Request, exc: Exception) -> JSONResponse:
+    return problem(request, HTTPStatus.CONFLICT, "no_document", str(exc))
+
+
+async def handle_llm_error(request: Request, exc: Exception) -> JSONResponse:
+    logger.error("The AI could not be used: %s", exc)
+    return problem(
+        request,
+        HTTPStatus.SERVICE_UNAVAILABLE,
+        "ai_unavailable",
+        "The AI could not be used. The claim has not changed. Please try again later.",
+    )
+
+
 async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     return problem(
         request,
@@ -118,4 +142,7 @@ def add_problem_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(DocumentError, handle_document_error)
+    app.add_exception_handler(WrongStatusError, handle_wrong_status)
+    app.add_exception_handler(NoDocumentError, handle_no_document)
+    app.add_exception_handler(LLMError, handle_llm_error)
     app.add_exception_handler(Exception, handle_unexpected_error)

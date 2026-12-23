@@ -33,25 +33,33 @@ from claims_copilot.domain.models import (
     Payee,
     PayeeRole,
     Payment,
+    SavedExtraction,
     utc_now,
 )
 from claims_copilot.domain.money import split_amount
 from claims_copilot.domain.states import (
     DECISION_ONLY_STATUSES,
-    DETAILS_OPTIONAL_STATUSES,
     STATUS_AFTER_DECISION,
     DecisionRequiredError,
     InvalidTransitionError,
     MissingDetailsError,
+    WrongStatusError,
     check_transition,
+    missing_for,
 )
 from claims_copilot.ingest.document import Upload
+from claims_copilot.ingest.extract import ExtractionResult, fill_claim
 
 AUDIT_ACTIONS = {
     DecisionAction.APPROVE: "decision_approved",
     DecisionAction.REJECT: "decision_rejected",
     DecisionAction.REQUEST_INFO: "info_requested",
 }
+
+
+class NoDocumentError(Exception):
+    def __init__(self) -> None:
+        super().__init__("This claim has no document to read.")
 
 
 class ClaimRepository(Protocol):
@@ -61,10 +69,15 @@ class ClaimRepository(Protocol):
 
     def list(self, limit: int, offset: int) -> tuple[list[Claim], int]: ...
 
+    def document_to_read(self, claim_id: UUID) -> str | None: ...
+
+    def save_extraction(self, claim_id: UUID, result: ExtractionResult) -> Claim | None: ...
+
 
 class InMemoryClaimRepository:
     def __init__(self) -> None:
         self._claims: dict[UUID, Claim] = {}
+        self._texts: dict[UUID, str] = {}
 
     def add(self, claim: Claim, upload: Upload | None = None) -> Claim:
         saved = claim.model_copy(
@@ -74,6 +87,8 @@ class InMemoryClaimRepository:
             }
         )
         self._claims[saved.id] = saved
+        if upload is not None:
+            self._texts[saved.id] = upload.text
         return saved
 
     def get(self, claim_id: UUID) -> Claim | None:
@@ -86,6 +101,35 @@ class InMemoryClaimRepository:
             for _, claim in sorted(in_order, key=lambda p: (p[1].created_at, p[0]), reverse=True)
         ]
         return newest_first[offset : offset + limit], len(newest_first)
+
+    def document_to_read(self, claim_id: UUID) -> str | None:
+        claim = self._claims.get(claim_id)
+        if claim is None:
+            return None
+        if claim.status != ClaimStatus.RECEIVED:
+            raise WrongStatusError(claim.status)
+        if claim_id not in self._texts:
+            raise NoDocumentError
+        return self._texts[claim_id]
+
+    def save_extraction(self, claim_id: UUID, result: ExtractionResult) -> Claim | None:
+        claim = self._claims.get(claim_id)
+        if claim is None:
+            return None
+        self._claims[claim_id] = fill_claim(claim, result)
+        return self._claims[claim_id]
+
+
+def to_payee_rows(payees: Sequence[Payee]) -> list[PayeeRow]:
+    return [
+        PayeeRow(
+            position=position,
+            name=payee.name,
+            role=None if payee.role is None else payee.role.value,
+            share_percent=payee.share_percent,
+        )
+        for position, payee in enumerate(payees)
+    ]
 
 
 def to_row(claim: Claim) -> ClaimRow:
@@ -101,15 +145,7 @@ def to_row(claim: Claim) -> ClaimRow:
         description=claim.description,
         created_at=claim.created_at,
         updated_at=claim.updated_at,
-        payees=[
-            PayeeRow(
-                position=position,
-                name=payee.name,
-                role=payee.role.value,
-                share_percent=payee.share_percent,
-            )
-            for position, payee in enumerate(claim.payees)
-        ],
+        payees=to_payee_rows(claim.payees),
     )
 
 
@@ -142,7 +178,11 @@ def to_claim(row: ClaimRow) -> Claim:
         created_at=row.created_at,
         updated_at=row.updated_at,
         payees=[
-            Payee(name=payee.name, role=PayeeRole(payee.role), share_percent=payee.share_percent)
+            Payee(
+                name=payee.name,
+                role=None if payee.role is None else PayeeRole(payee.role),
+                share_percent=payee.share_percent,
+            )
             for payee in row.payees
         ],
         documents=[
@@ -156,6 +196,9 @@ def to_claim(row: ClaimRow) -> Claim:
             )
             for document in row.documents
         ],
+        extraction=(
+            None if row.extraction is None else SavedExtraction.model_validate(row.extraction)
+        ),
     )
 
 
@@ -222,8 +265,8 @@ class PostgresClaimRepository:
                 return None
             current = ClaimStatus(row.status)
             check_transition(current, new)
-            missing = to_claim(row).missing_details
-            if missing and new not in DETAILS_OPTIONAL_STATUSES:
+            missing = missing_for(to_claim(row), new)
+            if missing:
                 raise MissingDetailsError(new, missing)
             set_status(row, new)
             session.add(
@@ -285,7 +328,8 @@ class PostgresClaimRepository:
 
             payments = []
             if request.payable is not None:
-                amounts = split_amount(request.payable, [p.share_percent for p in row.payees])
+                shares = [p.share_percent for p in row.payees if p.share_percent is not None]
+                amounts = split_amount(request.payable, shares)
                 for payee, amount in zip(row.payees, amounts, strict=True):
                     if amount == 0:
                         continue
@@ -319,6 +363,64 @@ class PostgresClaimRepository:
                 )
             )
             return result
+
+    def document_to_read(self, claim_id: UUID) -> str | None:
+        latest = (
+            select(ClaimDocumentRow.plain_text)
+            .where(ClaimDocumentRow.claim_id == claim_id)
+            .order_by(ClaimDocumentRow.created_at.desc())
+            .limit(1)
+        )
+        with self._sessions() as session:
+            row = session.get(ClaimRow, claim_id)
+            if row is None:
+                return None
+            if row.status != ClaimStatus.RECEIVED:
+                raise WrongStatusError(ClaimStatus(row.status))
+            document = session.scalar(latest)
+            if document is None:
+                raise NoDocumentError
+            return document
+
+    def save_extraction(self, claim_id: UUID, result: ExtractionResult) -> Claim | None:
+        """Save the details, the new status and the history, or none of them."""
+        with self._sessions.begin() as session:
+            row = session.get(ClaimRow, claim_id, with_for_update=True)
+            if row is None:
+                return None
+            before = to_claim(row)
+            after = fill_claim(before, result)
+            assert after.extraction is not None
+            row.policy_number = after.policy_number
+            row.claimant_name = after.claimant_name
+            row.loss_date = after.loss_date
+            row.reported_amount = after.reported_amount
+            row.description = after.description
+            row.extraction = after.extraction.model_dump(mode="json")
+            row.status = after.status.value
+            row.version = after.version
+            row.updated_at = after.updated_at
+            row.payees.clear()
+            session.flush()
+            row.payees = to_payee_rows(after.payees)
+            session.add(
+                AuditEventRow(
+                    claim_id=claim_id,
+                    actor_kind=ActorKind.AI.value,
+                    action="document_read",
+                    before={"status": before.status.value},
+                    after={
+                        "status": after.status.value,
+                        "missing": result.missing,
+                        "problems": result.problems,
+                        "model": result.replies[-1].model if result.replies else None,
+                        "input_tokens": sum(reply.input_tokens for reply in result.replies),
+                        "output_tokens": sum(reply.output_tokens for reply in result.replies),
+                    },
+                )
+            )
+            session.flush()
+            return to_claim(row)
 
     def history(self, claim_id: UUID) -> Sequence[AuditEvent]:
         events = (

@@ -4,9 +4,10 @@ from typing import Any
 
 import httpx2
 import pytest
-from anthropic import Anthropic, APIStatusError, DefaultHttpxClient
+from anthropic import Anthropic, DefaultHttpxClient
 
 from claims_copilot.ingest.extract import RECORD_CLAIM
+from claims_copilot.llm.base import LLMError
 from claims_copilot.llm.claude import ClaudeProvider
 
 ANSWER = {"policy_number": {"value": "POL-12345678", "evidence": "POL-12345678"}}
@@ -46,6 +47,7 @@ def test_request_asks_for_the_form_and_the_reply_is_read() -> None:
 
     assert reply.tool_input == ANSWER
     assert (reply.input_tokens, reply.output_tokens) == (1200, 300)
+    assert reply.model == "claude-test"
     body = sent[0]
     assert body["model"] == "claude-test"
     assert body["system"] == "the rules"
@@ -89,8 +91,8 @@ def test_unusable_reply_has_no_answer_but_counts_its_tokens(response: dict[str, 
     assert reply.output_tokens == 300
 
 
-def test_api_error_is_not_hidden() -> None:
+def test_api_error_is_reported() -> None:
     error = {"type": "error", "error": {"type": "overloaded_error", "message": "busy"}}
 
-    with pytest.raises(APIStatusError):
+    with pytest.raises(LLMError, match="busy"):
         provider(lambda _: httpx2.Response(529, json=error)).ask("", "email", RECORD_CLAIM)
