@@ -59,6 +59,10 @@ Use `code` in programs. `detail` is written for people and can change.
 
 **Status 422.** The file has no text. Scanned pages and photos cannot be read yet.
 
+## idempotency_key_reused
+
+**Status 422.** This `Idempotency-Key` was already used for a different request. Use a new key for a new claim, and the same key only to send the same request again.
+
 ## validation_error
 
 **Status 422.** One or more values are missing or not allowed. `errors` lists each problem:

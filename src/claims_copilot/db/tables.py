@@ -189,7 +189,7 @@ class IdempotencyKeyRow(Base):
     __table_args__ = (CheckConstraint("length(key) BETWEEN 1 AND 200", name="key_length"),)
 
     key: Mapped[str] = mapped_column(Text, primary_key=True)
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     request_hash: Mapped[str] = mapped_column(CHAR(64))
     response_body: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

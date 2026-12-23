@@ -1,7 +1,7 @@
 """Claim storage: PostgreSQL for the app, in memory for fast API tests."""
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from sqlalchemy import func, select, tuple_
@@ -68,6 +68,10 @@ class NoDocumentError(Exception):
 class ClaimRepository(Protocol):
     def add(self, claim: Claim, upload: Upload | None = None) -> Claim: ...
 
+    def add_once(
+        self, claim: Claim, upload: Upload | None, key: str, request_hash: str
+    ) -> tuple[Claim, bool]: ...
+
     def get(self, claim_id: UUID) -> Claim | None: ...
 
     def list(self, limit: int, offset: int) -> tuple[list[Claim], int]: ...
@@ -83,6 +87,7 @@ class InMemoryClaimRepository:
     def __init__(self) -> None:
         self._claims: dict[UUID, Claim] = {}
         self._uploads: dict[UUID, Upload] = {}
+        self._keys: dict[str, tuple[str, Claim]] = {}
 
     def add(self, claim: Claim, upload: Upload | None = None) -> Claim:
         saved = claim.model_copy(
@@ -96,6 +101,18 @@ class InMemoryClaimRepository:
         if upload is not None:
             self._uploads[saved.id] = upload
         return saved
+
+    def add_once(
+        self, claim: Claim, upload: Upload | None, key: str, request_hash: str
+    ) -> tuple[Claim, bool]:
+        if key in self._keys:
+            first_hash, first = self._keys[key]
+            if first_hash != request_hash:
+                raise IdempotencyKeyReusedError
+            return first, False
+        saved = self.add(claim, upload)
+        self._keys[key] = (request_hash, saved)
+        return saved, True
 
     def _warnings(self, upload: Upload) -> list[ClaimWarning]:
         for claim_id, earlier in self._uploads.items():
@@ -256,6 +273,21 @@ def to_claims(session: Session, rows: Sequence[ClaimRow]) -> list[Claim]:
     ]
 
 
+def is_key_conflict(error: IntegrityError) -> bool:
+    diag = getattr(error.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) == "pk_idempotency_keys"
+
+
+def first_response(session: Session, key: str, request_hash: str) -> dict[str, Any] | None:
+    """What the first request with this key got back, or None if the key is new."""
+    saved = session.get(IdempotencyKeyRow, key)
+    if saved is None:
+        return None
+    if saved.request_hash != request_hash:
+        raise IdempotencyKeyReusedError
+    return saved.response_body
+
+
 def set_status(row: ClaimRow, new: ClaimStatus) -> None:
     row.status = new.value
     row.version += 1
@@ -294,21 +326,50 @@ class PostgresClaimRepository:
 
     def add(self, claim: Claim, upload: Upload | None = None) -> Claim:
         with self._sessions.begin() as session:
-            row = to_row(claim)
-            if upload is not None:
-                row.documents = [to_document_row(upload)]
-            session.add(row)
-            session.flush()
-            [saved] = to_claims(session, [row])
-            session.add(
-                AuditEventRow(
-                    claim_id=claim.id,
-                    actor_kind=ActorKind.SYSTEM.value,
-                    action="claim_created",
-                    after={"status": claim.status.value},
+            return self._add(session, claim, upload)
+
+    def add_once(
+        self, claim: Claim, upload: Upload | None, key: str, request_hash: str
+    ) -> tuple[Claim, bool]:
+        """Save the claim, or return the one this key already made. True means it is new."""
+        try:
+            with self._sessions.begin() as session:
+                first = first_response(session, key, request_hash)
+                if first is not None:
+                    return Claim.model_validate(first), False
+                saved = self._add(session, claim, upload)
+                session.add(
+                    IdempotencyKeyRow(
+                        key=key,
+                        request_hash=request_hash,
+                        response_body=saved.model_dump(mode="json"),
+                    )
                 )
+            return saved, True
+        except IntegrityError as error:
+            if not is_key_conflict(error):
+                raise
+        # The same request arrived twice at once and the other one was saved first.
+        with self._sessions() as session:
+            first = first_response(session, key, request_hash)
+        assert first is not None
+        return Claim.model_validate(first), False
+
+    def _add(self, session: Session, claim: Claim, upload: Upload | None) -> Claim:
+        row = to_row(claim)
+        if upload is not None:
+            row.documents = [to_document_row(upload)]
+        session.add(row)
+        session.flush()
+        session.add(
+            AuditEventRow(
+                claim_id=claim.id,
+                actor_kind=ActorKind.SYSTEM.value,
+                action="claim_created",
+                after={"status": claim.status.value},
             )
-        return saved
+        )
+        return to_claims(session, [row])[0]
 
     def change_status(self, claim_id: UUID, new: ClaimStatus, actor: ActorKind) -> Claim | None:
         if new in DECISION_ONLY_STATUSES:
@@ -344,8 +405,7 @@ class PostgresClaimRepository:
         try:
             return self._decide(claim_id, request, decided_by, idempotency_key)
         except IntegrityError as error:
-            diag = getattr(error.orig, "diag", None)
-            if getattr(diag, "constraint_name", None) == "pk_idempotency_keys":
+            if is_key_conflict(error):
                 raise IdempotencyKeyReusedError from error
             raise
 
@@ -357,11 +417,9 @@ class PostgresClaimRepository:
             row = session.get(ClaimRow, claim_id, with_for_update=True)
             if row is None:
                 return None
-            saved = session.get(IdempotencyKeyRow, idempotency_key)
-            if saved is not None:
-                if saved.request_hash != fingerprint:
-                    raise IdempotencyKeyReusedError
-                return DecisionResult.model_validate(saved.response_body)
+            first = first_response(session, idempotency_key, fingerprint)
+            if first is not None:
+                return DecisionResult.model_validate(first)
 
             current = ClaimStatus(row.status)
             new = STATUS_AFTER_DECISION[request.action]

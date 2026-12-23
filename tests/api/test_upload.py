@@ -26,8 +26,11 @@ def client() -> Iterator[TestClient]:
         yield test_client
 
 
-def upload(client: TestClient, content: bytes, name: str = "claim.pdf") -> Any:
-    return client.post(UPLOAD_URL, files={"file": (name, content)})
+def upload(
+    client: TestClient, content: bytes, name: str = "claim.pdf", key: str | None = None
+) -> Any:
+    headers = {} if key is None else {"Idempotency-Key": key}
+    return client.post(UPLOAD_URL, files={"file": (name, content)}, headers=headers)
 
 
 def test_upload_starts_a_claim_with_empty_details(client: TestClient) -> None:
@@ -120,3 +123,60 @@ def test_same_file_again_is_accepted_with_a_warning(client: TestClient) -> None:
     assert second.json()["warnings"] == [
         {"code": "duplicate_document", "claim_number": first["claim_number"]}
     ]
+
+
+def test_retry_with_the_same_key_returns_the_first_claim(client: TestClient) -> None:
+    first = upload(client, PDF, key="k1")
+    retry = upload(client, PDF, key="k1")
+
+    assert (first.status_code, retry.status_code) == (201, 200)
+    assert retry.json() == first.json()
+    assert retry.json()["warnings"] == []
+    assert retry.headers["location"] == first.headers["location"]
+    assert client.get(CLAIMS_URL).json()["total"] == 1
+
+
+@pytest.mark.parametrize(("content", "name"), [(b"Another letter.", "claim.pdf"), (PDF, "b.pdf")])
+def test_same_key_with_another_file_is_refused(
+    client: TestClient, content: bytes, name: str
+) -> None:
+    upload(client, PDF, key="k1")
+
+    refused = upload(client, content, name, key="k1")
+
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "idempotency_key_reused"
+    assert client.get(CLAIMS_URL).json()["total"] == 1
+
+
+def test_refused_file_does_not_use_up_the_key(client: TestClient) -> None:
+    assert upload(client, b"%PDF-1.7 broken", key="k1").status_code == 422
+    assert upload(client, PDF, key="k1").status_code == 201
+
+
+@pytest.mark.parametrize("key", ["", "two words", "k" * 201])
+def test_key_must_be_sensible(client: TestClient, key: str) -> None:
+    response = upload(client, PDF, key=key)
+
+    assert response.status_code == 422
+    assert response.json()["errors"][0]["field"].lower() == "idempotency-key"
+    assert client.get(CLAIMS_URL).json()["total"] == 0
+
+
+def test_typed_in_claim_can_be_retried_too(client: TestClient) -> None:
+    body = {
+        "policy_number": "POL-12345678",
+        "claimant_name": "Jordan Rivera",
+        "loss_date": "2026-12-01",
+        "reported_amount": "12500.50",
+        "description": "A pipe burst.",
+        "payees": [{"name": "Jordan Rivera", "role": "insured", "share_percent": "100"}],
+    }
+    headers = {"Idempotency-Key": "k1"}
+
+    first = client.post(CLAIMS_URL, json=body, headers=headers)
+    retry = client.post(CLAIMS_URL, json=body, headers=headers)
+    changed = client.post(CLAIMS_URL, json=body | {"reported_amount": "9"}, headers=headers)
+
+    assert (first.status_code, retry.status_code, changed.status_code) == (201, 200, 422)
+    assert retry.json() == first.json()
