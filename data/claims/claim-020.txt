@@ -1,0 +1,11 @@
+From: ines.grant@example.com
+To: claims@example.com
+Date: 2026-03-31
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-44222072. A grease fire on the stove damaged the cabinets and one wall on Mar 14. The total cost of the damage is 1900 dollars. Please make the payment to me and Example Roofing.
+
+Thank you,
+Ines Grant

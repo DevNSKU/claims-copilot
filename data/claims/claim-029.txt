@@ -1,0 +1,11 @@
+From: hugo.grant@example.com
+To: claims@example.com
+Date: 2026-10-17
+Subject: Insurance claim POL-57735624
+
+Hello,
+
+A pipe under the sink burst and flooded the kitchen floor on 09/30/2026. The total cost of the damage is 37700 dollars. I know my deductible is $500. Please make the payment to me and Example Builders.
+
+Thank you,
+Hugo Grant

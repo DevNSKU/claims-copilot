@@ -1,0 +1,11 @@
+From: ben.fofana@example.com
+To: claims@example.com
+Date: 2026-08-30
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-45763098. A grease fire on the stove damaged the cabinets and one wall six days ago. I know my deductible is $500. Please make the payment to me, Example Home Loans and Example Builders.
+
+Thank you,
+Ben Fofana

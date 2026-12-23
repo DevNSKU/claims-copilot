@@ -1,0 +1,11 @@
+From: farid.fofana@example.com
+To: claims@example.com
+Date: 2026-11-21
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-71209284. A tree branch fell in a storm and broke the front window two days ago. The total cost of the damage is 21400 dollars. I know my deductible is $500. Please make the payment to me and Sample Mortgage Company.
+
+Thank you,
+Farid Fofana

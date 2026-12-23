@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_us_numeric",
+    "amount_words",
+    "payees_claimant_and_bank",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-86721298",
+    "claimant_name": "Hugo Hale",
+    "loss_date": "2026-11-14",
+    "reported_amount": "8600.00",
+    "payee_names": [
+      "Hugo Hale",
+      "Example Home Loans"
+    ]
+  }
+}

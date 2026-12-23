@@ -1,0 +1,11 @@
+From: grace.castillo@example.com
+To: claims@example.com
+Date: 2026-08-15
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-57777679. The washing machine hose split and water ruined the laundry room floor on 2026-07-19. The total cost of the damage is twenty thousand one hundred dollars. I know my deductible is $2,500. I also called your office on August 14. Please make the payment to me, Example Bank and Sample Restoration Services.
+
+Thank you,
+Grace Castillo

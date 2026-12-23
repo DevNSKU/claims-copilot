@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_us_numeric",
+    "amount_symbol",
+    "payees_claimant",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-52101740",
+    "claimant_name": "Hugo Grant",
+    "loss_date": "2026-03-31",
+    "reported_amount": "42000.00",
+    "payee_names": [
+      "Hugo Grant"
+    ]
+  }
+}

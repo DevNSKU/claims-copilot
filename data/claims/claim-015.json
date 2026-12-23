@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_days_ago",
+    "amount_plain",
+    "payees_claimant_and_bank",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-71209284",
+    "claimant_name": "Farid Fofana",
+    "loss_date": "2026-11-19",
+    "reported_amount": "21400.00",
+    "payee_names": [
+      "Farid Fofana",
+      "Sample Mortgage Company"
+    ]
+  }
+}

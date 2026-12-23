@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_us_numeric",
+    "amount_currency_code",
+    "payees_all_three"
+  ],
+  "truth": {
+    "policy_number": "POL-10658449",
+    "claimant_name": "Dev Dhillon",
+    "loss_date": "2026-01-30",
+    "reported_amount": "33800.00",
+    "payee_names": [
+      "Dev Dhillon",
+      "Sample Mortgage Company",
+      "Sample Restoration Services"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_no_year",
+    "amount_symbol",
+    "payees_claimant_and_bank",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-81593823",
+    "claimant_name": "Ben Abbott",
+    "loss_date": "2026-03-27",
+    "reported_amount": "16500.00",
+    "payee_names": [
+      "Ben Abbott",
+      "Example Home Loans"
+    ]
+  }
+}

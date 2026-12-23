@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_no_year",
+    "amount_words",
+    "payees_all_three"
+  ],
+  "truth": {
+    "policy_number": "POL-87093109",
+    "claimant_name": "Elena Eriksen",
+    "loss_date": "2026-07-25",
+    "reported_amount": "21300.00",
+    "payee_names": [
+      "Elena Eriksen",
+      "Sample Mortgage Company",
+      "Example Roofing"
+    ]
+  }
+}

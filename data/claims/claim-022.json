@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_us_numeric",
+    "amount_currency_code",
+    "payees_all_three"
+  ],
+  "truth": {
+    "policy_number": "POL-98297510",
+    "claimant_name": "Farid Abbott",
+    "loss_date": "2025-11-30",
+    "reported_amount": "13200.00",
+    "payee_names": [
+      "Farid Abbott",
+      "Sample Mortgage Company",
+      "Example Roofing"
+    ]
+  }
+}

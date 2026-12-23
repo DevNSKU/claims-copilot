@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_us_numeric",
+    "amount_plain",
+    "payees_claimant_and_contractor"
+  ],
+  "truth": {
+    "policy_number": "POL-14583896",
+    "claimant_name": "Ben Grant",
+    "loss_date": "2026-02-28",
+    "reported_amount": "47900.00",
+    "payee_names": [
+      "Ben Grant",
+      "Example Roofing"
+    ]
+  }
+}

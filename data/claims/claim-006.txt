@@ -1,0 +1,11 @@
+From: dev.hale@example.com
+To: claims@example.com
+Date: 2026-03-22
+Subject: Insurance claim POL-12747414
+
+Hello,
+
+Hail broke several roof tiles and rain came into the attic five days ago. The total cost of the damage is USD 41,000. I know my deductible is $1,000. Please make the payment to me and Example Builders.
+
+Thank you,
+Dev Hale

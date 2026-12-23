@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_iso",
+    "amount_plain",
+    "payees_claimant_and_bank"
+  ],
+  "truth": {
+    "policy_number": "POL-31661517",
+    "claimant_name": "Elena Fofana",
+    "loss_date": "2026-05-09",
+    "reported_amount": "4000.00",
+    "payee_names": [
+      "Elena Fofana",
+      "Example Bank"
+    ]
+  }
+}

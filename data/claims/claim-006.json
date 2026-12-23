@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_days_ago",
+    "amount_currency_code",
+    "payees_claimant_and_contractor",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-12747414",
+    "claimant_name": "Dev Hale",
+    "loss_date": "2026-03-17",
+    "reported_amount": "41000.00",
+    "payee_names": [
+      "Dev Hale",
+      "Example Builders"
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+From: hugo.grant@example.com
+To: claims@example.com
+Date: 2026-04-15
+Subject: Insurance claim POL-52101740
+
+Hello,
+
+Someone broke the back door and stole a laptop and a camera on 03/31/2026. The total cost of the damage is $42,000.00. I know my deductible is $1,000. Please make the payment to me.
+
+Thank you,
+Hugo Grant

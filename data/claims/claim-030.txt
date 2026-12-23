@@ -1,0 +1,11 @@
+From: ines.abbott@example.com
+To: claims@example.com
+Date: 2026-02-16
+Subject: Insurance claim
+
+Hello,
+
+Hail broke several roof tiles and rain came into the attic on Jan 21. The total cost of the damage is USD 16,200. I also called your office on February 15. Please make the payment to me, Example Bank and Example Builders.
+
+Thank you,
+Ines Abbott

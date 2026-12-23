@@ -1,0 +1,11 @@
+From: dev.eriksen@example.com
+To: claims@example.com
+Date: 2026-06-01
+Subject: Insurance claim POL-85541950
+
+Hello,
+
+A pipe under the sink burst and flooded the kitchen floor on April 17, 2026. The total cost of the damage is $29,200.00. I also called your office on May 31. Please make the payment to me and Example Bank.
+
+Thank you,
+Dev Eriksen

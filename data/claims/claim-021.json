@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_days_ago",
+    "amount_currency_code",
+    "payees_claimant",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-34065539",
+    "claimant_name": "Carla Brandt",
+    "loss_date": "2026-10-23",
+    "reported_amount": "34000.00",
+    "payee_names": [
+      "Carla Brandt"
+    ]
+  }
+}

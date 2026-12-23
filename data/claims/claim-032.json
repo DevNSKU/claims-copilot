@@ -1,0 +1,19 @@
+{
+  "traits": [
+    "date_long",
+    "amount_symbol",
+    "payees_all_three",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-84570424",
+    "claimant_name": "Hugo Brandt",
+    "loss_date": "2026-09-19",
+    "reported_amount": "43200.00",
+    "payee_names": [
+      "Hugo Brandt",
+      "Sample Mortgage Company",
+      "Example Builders"
+    ]
+  }
+}

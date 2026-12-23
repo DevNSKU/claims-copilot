@@ -1,0 +1,11 @@
+From: ben.fofana@example.com
+To: claims@example.com
+Date: 2026-03-10
+Subject: Insurance claim POL-75037186
+
+Hello,
+
+A grease fire on the stove damaged the cabinets and one wall on Mar 3. The total cost of the damage is 20300 dollars. Please make the payment to me.
+
+Thank you,
+Ben Fofana

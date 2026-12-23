@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_no_year",
+    "amount_symbol",
+    "payees_claimant_and_contractor",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-41207329",
+    "claimant_name": "Grace Fofana",
+    "loss_date": "2026-10-09",
+    "reported_amount": "18300.00",
+    "payee_names": [
+      "Grace Fofana",
+      "Example Roofing"
+    ]
+  }
+}

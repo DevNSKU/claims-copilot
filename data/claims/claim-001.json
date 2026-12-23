@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_iso",
+    "amount_words",
+    "payees_claimant",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-73482774",
+    "claimant_name": "Ines Dhillon",
+    "loss_date": "2026-11-01",
+    "reported_amount": "31400.00",
+    "payee_names": [
+      "Ines Dhillon"
+    ]
+  }
+}

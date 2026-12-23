@@ -1,0 +1,20 @@
+{
+  "traits": [
+    "date_no_year",
+    "amount_currency_code",
+    "payees_all_three",
+    "missing_policy_number",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": null,
+    "claimant_name": "Ines Abbott",
+    "loss_date": "2026-01-21",
+    "reported_amount": "16200.00",
+    "payee_names": [
+      "Ines Abbott",
+      "Example Bank",
+      "Example Builders"
+    ]
+  }
+}

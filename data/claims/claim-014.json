@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "amount_words",
+    "payees_claimant_and_bank",
+    "missing_loss_date"
+  ],
+  "truth": {
+    "policy_number": "POL-22945288",
+    "claimant_name": "Amara Abbott",
+    "loss_date": null,
+    "reported_amount": "16600.00",
+    "payee_names": [
+      "Amara Abbott",
+      "Example Bank"
+    ]
+  }
+}

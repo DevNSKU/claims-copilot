@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_us_numeric",
+    "amount_currency_code",
+    "payees_claimant",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-57815518",
+    "claimant_name": "Ben Abbott",
+    "loss_date": "2026-02-28",
+    "reported_amount": "33000.00",
+    "payee_names": [
+      "Ben Abbott"
+    ]
+  }
+}

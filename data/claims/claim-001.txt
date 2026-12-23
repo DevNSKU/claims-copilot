@@ -1,0 +1,11 @@
+From: ines.dhillon@example.com
+To: claims@example.com
+Date: 2026-11-12
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-73482774. The washing machine hose split and water ruined the laundry room floor on 2026-11-01. The total cost of the damage is thirty-one thousand four hundred dollars. I also called your office on November 11. Please make the payment to me.
+
+Thank you,
+Ines Dhillon

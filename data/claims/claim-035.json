@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_days_ago",
+    "amount_words",
+    "payees_claimant_and_contractor"
+  ],
+  "truth": {
+    "policy_number": "POL-38571671",
+    "claimant_name": "Grace Grant",
+    "loss_date": "2026-03-26",
+    "reported_amount": "38800.00",
+    "payee_names": [
+      "Grace Grant",
+      "Example Builders"
+    ]
+  }
+}

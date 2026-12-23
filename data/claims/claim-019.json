@@ -1,0 +1,20 @@
+{
+  "traits": [
+    "date_iso",
+    "amount_words",
+    "payees_all_three",
+    "extra_amount",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-57777679",
+    "claimant_name": "Grace Castillo",
+    "loss_date": "2026-07-19",
+    "reported_amount": "20100.00",
+    "payee_names": [
+      "Grace Castillo",
+      "Example Bank",
+      "Sample Restoration Services"
+    ]
+  }
+}
