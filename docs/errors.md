@@ -1,0 +1,49 @@
+# API errors
+
+Every error has the same shape, based on [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), with the content type `application/problem+json`:
+
+```json
+{
+  "type": "https://github.com/DevNSKU/claims-copilot/blob/main/docs/errors.md#not_found",
+  "title": "Not Found",
+  "status": 404,
+  "detail": "Claim 7f1c0c52-3b0e-4c57-9d1e-2f6f0a1b2c3d was not found.",
+  "instance": "/api/v1/claims/7f1c0c52-3b0e-4c57-9d1e-2f6f0a1b2c3d",
+  "code": "not_found"
+}
+```
+
+Use `code` in programs. `detail` is written for people and can change.
+
+## bad_request
+
+**Status 400.** The request body could not be read, for example because it is not valid UTF-8. Send JSON encoded as UTF-8.
+
+## not_found
+
+**Status 404.** The claim or the address does not exist. Check the claim ID and the path.
+
+## method_not_allowed
+
+**Status 405.** The address exists but does not support this method, for example `DELETE` on a claim. Claims cannot be deleted.
+
+## validation_error
+
+**Status 422.** One or more values are missing or not allowed. `errors` lists each problem:
+
+```json
+"errors": [
+  { "field": "reported_amount", "message": "Input should be greater than 0" },
+  { "field": "payees", "message": "payee shares must add up to 100, got 90" }
+]
+```
+
+Correct those fields and send the request again.
+
+## internal_server_error
+
+**Status 500.** Something unexpected went wrong. The response does not include the cause; it is in the server logs.
+
+## service_unavailable
+
+**Status 503.** `/health` returns this when the API cannot reach the database. Try again shortly. With Docker Compose, check the database with `docker compose ps`.
