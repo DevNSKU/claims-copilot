@@ -22,6 +22,16 @@ STATUS_AFTER_DECISION: dict[DecisionAction, ClaimStatus] = {
 DECISION_ONLY_STATUSES = frozenset({ClaimStatus.PAID, ClaimStatus.REJECTED})
 
 
+DETAILS_OPTIONAL_STATUSES = frozenset({ClaimStatus.RECEIVED, ClaimStatus.NEEDS_INFO})
+
+
+class MissingDetailsError(Exception):
+    def __init__(self, new: ClaimStatus, missing: list[str]) -> None:
+        super().__init__(f"A claim cannot become {new} without: {', '.join(missing)}.")
+        self.new = new
+        self.missing = missing
+
+
 class DecisionRequiredError(Exception):
     def __init__(self, new: ClaimStatus) -> None:
         super().__init__(f"A claim becomes {new} only through an adjuster's decision.")

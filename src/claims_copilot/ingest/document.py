@@ -1,10 +1,14 @@
 """Turn an uploaded file into plain text, after checking its size and type."""
 
+import hashlib
+from dataclasses import dataclass
 from enum import StrEnum
 from io import BytesIO
 
 from pypdf import PdfReader
 from pypdf.errors import DependencyError
+
+from claims_copilot.domain.models import ClaimDocument, DocumentKind
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 50
@@ -37,11 +41,43 @@ class DocumentError(Exception):
         self.problem = problem
 
 
+@dataclass(frozen=True)
+class Upload:
+    """A checked file with its text, ready to be saved."""
+
+    document: ClaimDocument
+    content: bytes
+    text: str
+
+
+def read_upload(filename: str | None, content: bytes) -> Upload:
+    text = read_document(content)
+    document = ClaimDocument(
+        kind=document_kind(content),
+        filename=clean_filename(filename),
+        size_bytes=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+    )
+    return Upload(document, content, text)
+
+
+def clean_filename(filename: str | None) -> str:
+    """Keep only the last part of the name, for showing to people. It is never used as a path."""
+    last_part = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    printable = "".join(character for character in last_part if character.isprintable())
+    return printable.strip()[:200].strip() or "document"
+
+
+def document_kind(content: bytes) -> DocumentKind:
+    return DocumentKind.PDF if content.startswith(b"%PDF-") else DocumentKind.TEXT
+
+
 def read_document(content: bytes) -> str:
     """Return the text of a PDF or plain text file, or raise DocumentError."""
     if len(content) > MAX_BYTES:
         raise DocumentError(DocumentProblem.TOO_LARGE)
-    text = read_pdf(content) if content.startswith(b"%PDF-") else read_plain_text(content)
+    is_pdf = document_kind(content) == DocumentKind.PDF
+    text = read_pdf(content) if is_pdf else read_plain_text(content)
     if not text.strip():
         raise DocumentError(DocumentProblem.NO_TEXT)
     if len(text) > MAX_CHARACTERS:
@@ -66,7 +102,9 @@ def read_pdf(content: bytes) -> str:
             raise DocumentError(DocumentProblem.LOCKED)
         if len(reader.pages) > MAX_PAGES:
             raise DocumentError(DocumentProblem.TOO_LARGE)
-        return "\n".join(page.extract_text() for page in reader.pages)
+        text = "\n".join(page.extract_text() for page in reader.pages)
+        # A PDF can hold characters that PostgreSQL cannot store as text.
+        return text.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
     except DocumentError:
         raise
     except DependencyError as error:

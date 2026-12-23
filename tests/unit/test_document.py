@@ -12,6 +12,7 @@ from claims_copilot.ingest.document import (
     DocumentError,
     DocumentProblem,
     read_document,
+    read_upload,
 )
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -86,3 +87,19 @@ def test_bad_file_gets_a_clear_reason(name: str) -> None:
 
 def test_largest_allowed_text_is_accepted() -> None:
     assert len(read_document(b"a" * MAX_CHARACTERS)) == MAX_CHARACTERS
+
+
+@pytest.mark.parametrize(
+    ("sent", "shown"),
+    [
+        ("claim.pdf", "claim.pdf"),
+        ("../../etc/passwd", "passwd"),
+        ("C:\\Users\\jordan\\claim.pdf", "claim.pdf"),
+        ("cla\x00im\n.pdf", "claim.pdf"),
+        ("a" * 300, "a" * 200),
+        ("folder/", "document"),
+        (None, "document"),
+    ],
+)
+def test_filename_is_cleaned(sent: str | None, shown: str) -> None:
+    assert read_upload(sent, b"A pipe burst.").document.filename == shown

@@ -6,7 +6,7 @@ All claims, people and policies in this repository are synthetic. Policy wording
 
 ## Status
 
-Milestone 3 of 10, in progress: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. Each claim has a readable number such as `CLM-1001` and a version that goes up on every change. One command starts the API and the database with demo claims. Decisions are not in the API yet. The code that reads claim documents and checks the AI's answers is written and tested with a fake AI; the connection to Claude is written but its accuracy has not been measured yet.
+Milestone 3 of 10, in progress: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. Each claim has a readable number such as `CLM-1001` and a version that goes up on every change. One command starts the API and the database with demo claims. A claim can also start from an uploaded PDF or text file; the file is stored with the claim, but its details are not filled in yet. Decisions are not in the API yet. The code that reads claim documents and checks the AI's answers is written and tested with a fake AI; the connection to Claude is written but its accuracy has not been measured yet.
 
 ## Run it
 
@@ -16,7 +16,7 @@ Requires Docker.
 docker compose up -d --build --wait
 ```
 
-This starts PostgreSQL, creates the tables, adds six synthetic demo claims (one for each status) and starts the API. See them at http://localhost:8011/api/v1/claims. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use. API errors are explained in [docs/errors.md](docs/errors.md).
+This starts PostgreSQL, creates the tables, adds six synthetic demo claims (one for each status) and starts the API. See them at http://localhost:8011/api/v1/claims. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use. To start a claim from a file, use `POST /api/v1/claims/upload` in the API docs with one of the PDFs in `data/claims`. API errors are explained in [docs/errors.md](docs/errors.md).
 
 Stop it with `docker compose down`. Claims are kept in a Docker volume.
 
