@@ -7,12 +7,17 @@ from pydantic import BaseModel
 
 from claims_copilot.api.problems import MAX_REQUEST_BYTES
 from claims_copilot.db.repositories import ClaimRepository
-from claims_copilot.domain.models import Claim, ClaimCreate
+from claims_copilot.domain.models import Claim, ClaimCreate, DocumentKind
 from claims_copilot.ingest.document import MAX_BYTES, read_upload
 from claims_copilot.ingest.service import read_claim
 from claims_copilot.llm.base import LLMProvider
 
 router = APIRouter(prefix="/api/v1/claims", tags=["claims"], max_body_size=MAX_REQUEST_BYTES)
+
+FILE_TYPES = {
+    DocumentKind.PDF: ("application/pdf", "pdf"),
+    DocumentKind.TEXT: ("text/plain; charset=utf-8", "txt"),
+}
 
 
 def get_claim_repository(request: Request) -> ClaimRepository:
@@ -65,6 +70,31 @@ def list_claims(
 @router.get("/{claim_id}", response_model=Claim)
 def get_claim(claim_id: UUID, repository: Repository) -> Claim:
     return found(repository.get(claim_id), claim_id)
+
+
+@router.get(
+    "/{claim_id}/document",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}, "text/plain": {}}}},
+)
+def download_document(claim_id: UUID, repository: Repository) -> Response:
+    """Download the original file, exactly as it was sent."""
+    file = repository.stored_file(claim_id)
+    if file is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"Claim {claim_id} was not found or has no document."
+        )
+    media_type, extension = FILE_TYPES[file.kind]
+    return Response(
+        file.content,
+        media_type=media_type,
+        headers={
+            # The sender chose the original name, so the file is named after the claim instead.
+            "Content-Disposition": f'attachment; filename="{file.claim_number}.{extension}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.post("/{claim_id}/extraction", response_model=Claim)
