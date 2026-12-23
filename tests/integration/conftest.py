@@ -1,6 +1,7 @@
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -11,6 +12,10 @@ from sqlalchemy.exc import OperationalError
 from claims_copilot.config import Settings
 from claims_copilot.db.repositories import PostgresClaimRepository
 from claims_copilot.db.session import make_engine, make_session_factory
+from claims_copilot.db.tables import UserRow
+from claims_copilot.domain.models import ActorKind, Claim, ClaimStatus
+
+from .factories import make_claim
 
 ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
 TEST_DATABASE = "claims_test"
@@ -42,7 +47,9 @@ def test_database_url() -> str:
 def engine(test_database_url: str) -> Iterator[Engine]:
     engine = make_engine(test_database_url)
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE claims, payees, audit_events"))
+        connection.execute(
+            text("TRUNCATE users, claims, payees, decisions, payments, audit_events")
+        )
     yield engine
     engine.dispose()
 
@@ -50,3 +57,20 @@ def engine(test_database_url: str) -> Iterator[Engine]:
 @pytest.fixture
 def repository(engine: Engine) -> PostgresClaimRepository:
     return PostgresClaimRepository(make_session_factory(engine))
+
+
+@pytest.fixture
+def adjuster_id(engine: Engine) -> UUID:
+    user = UserRow(id=uuid4(), username="a.rivera", display_name="Alex Rivera", role="adjuster")
+    user_id = user.id
+    with make_session_factory(engine).begin() as session:
+        session.add(user)
+    return user_id
+
+
+@pytest.fixture
+def proposed(repository: PostgresClaimRepository) -> Claim:
+    claim = repository.add(make_claim())
+    repository.change_status(claim.id, ClaimStatus.EXTRACTED, ActorKind.AI)
+    repository.change_status(claim.id, ClaimStatus.PROPOSED, ActorKind.AI)
+    return claim

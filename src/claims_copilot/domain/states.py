@@ -1,6 +1,6 @@
 """Which claim status can follow which. PAID and REJECTED are final."""
 
-from claims_copilot.domain.models import ClaimStatus
+from claims_copilot.domain.models import ClaimStatus, DecisionAction
 
 ALLOWED_TRANSITIONS: dict[ClaimStatus, frozenset[ClaimStatus]] = {
     ClaimStatus.RECEIVED: frozenset({ClaimStatus.EXTRACTED, ClaimStatus.NEEDS_INFO}),
@@ -12,6 +12,20 @@ ALLOWED_TRANSITIONS: dict[ClaimStatus, frozenset[ClaimStatus]] = {
     ClaimStatus.PAID: frozenset(),
     ClaimStatus.REJECTED: frozenset(),
 }
+
+STATUS_AFTER_DECISION: dict[DecisionAction, ClaimStatus] = {
+    DecisionAction.APPROVE: ClaimStatus.PAID,
+    DecisionAction.REJECT: ClaimStatus.REJECTED,
+    DecisionAction.REQUEST_INFO: ClaimStatus.NEEDS_INFO,
+}
+
+DECISION_ONLY_STATUSES = frozenset({ClaimStatus.PAID, ClaimStatus.REJECTED})
+
+
+class DecisionRequiredError(Exception):
+    def __init__(self, new: ClaimStatus) -> None:
+        super().__init__(f"A claim becomes {new} only through an adjuster's decision.")
+        self.new = new
 
 
 class InvalidTransitionError(Exception):

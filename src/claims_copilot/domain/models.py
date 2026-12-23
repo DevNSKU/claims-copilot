@@ -3,10 +3,17 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    field_validator,
+    model_validator,
+)
 
 TwoDecimals = PlainSerializer(lambda value: f"{value:.2f}", return_type=str, when_used="json")
 Money = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2), TwoDecimals]
@@ -117,6 +124,24 @@ class ClaimExtraction(DomainModel):
     payee_names: list[ExtractedText] = Field(default_factory=list)
 
 
+class DecisionRequest(DomainModel):
+    action: DecisionAction
+    payable: Money | None = None
+    reason: str | None = Field(default=None, min_length=1, max_length=2000)
+
+    @model_validator(mode="after")
+    def fields_match_action(self) -> Self:
+        if self.action == DecisionAction.APPROVE:
+            if self.payable is None:
+                raise ValueError("an approval needs a payable amount")
+            return self
+        if self.payable is not None:
+            raise ValueError("only an approval can have a payable amount")
+        if self.reason is None:
+            raise ValueError("a reason is required unless the claim is approved")
+        return self
+
+
 class Decision(DomainModel):
     id: UUID = Field(default_factory=uuid4)
     claim_id: UUID
@@ -137,6 +162,12 @@ class Payment(DomainModel):
     currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
     status: str = "created"
     created_at: datetime = Field(default_factory=utc_now)
+
+
+class DecisionResult(DomainModel):
+    claim: Claim
+    decision: Decision
+    payments: list[Payment]
 
 
 class AuditEvent(DomainModel):

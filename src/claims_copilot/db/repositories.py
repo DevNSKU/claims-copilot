@@ -7,9 +7,34 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
-from claims_copilot.db.tables import AuditEventRow, ClaimRow, PayeeRow
-from claims_copilot.domain.models import ActorKind, AuditEvent, Claim, ClaimStatus, Payee, PayeeRole
-from claims_copilot.domain.states import check_transition
+from claims_copilot.db.tables import AuditEventRow, ClaimRow, DecisionRow, PayeeRow, PaymentRow
+from claims_copilot.domain.models import (
+    ActorKind,
+    AuditEvent,
+    Claim,
+    ClaimStatus,
+    Decision,
+    DecisionAction,
+    DecisionRequest,
+    DecisionResult,
+    Payee,
+    PayeeRole,
+    Payment,
+)
+from claims_copilot.domain.money import split_amount
+from claims_copilot.domain.states import (
+    DECISION_ONLY_STATUSES,
+    STATUS_AFTER_DECISION,
+    DecisionRequiredError,
+    InvalidTransitionError,
+    check_transition,
+)
+
+AUDIT_ACTIONS = {
+    DecisionAction.APPROVE: "decision_approved",
+    DecisionAction.REJECT: "decision_rejected",
+    DecisionAction.REQUEST_INFO: "info_requested",
+}
 
 
 class ClaimRepository(Protocol):
@@ -79,6 +104,32 @@ def to_claim(row: ClaimRow) -> Claim:
     )
 
 
+def to_decision_row(decision: Decision) -> DecisionRow:
+    split = decision.split
+    return DecisionRow(
+        id=decision.id,
+        claim_id=decision.claim_id,
+        action=decision.action.value,
+        reason=decision.reason,
+        split=None if split is None else [payee.model_dump(mode="json") for payee in split],
+        decided_by=decision.decided_by,
+        decided_at=decision.decided_at,
+    )
+
+
+def to_payment_row(payment: Payment, payee_id: UUID) -> PaymentRow:
+    return PaymentRow(
+        id=payment.id,
+        decision_id=payment.decision_id,
+        decision_action=DecisionAction.APPROVE.value,
+        payee_id=payee_id,
+        amount=payment.amount,
+        currency=payment.currency,
+        status=payment.status,
+        created_at=payment.created_at,
+    )
+
+
 class PostgresClaimRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
@@ -98,6 +149,8 @@ class PostgresClaimRepository:
         return claim
 
     def change_status(self, claim_id: UUID, new: ClaimStatus, actor: ActorKind) -> Claim | None:
+        if new in DECISION_ONLY_STATUSES:
+            raise DecisionRequiredError(new)
         with self._sessions.begin() as session:
             row = session.get(ClaimRow, claim_id, with_for_update=True)
             if row is None:
@@ -116,6 +169,54 @@ class PostgresClaimRepository:
             )
             return to_claim(row)
 
+    def decide(
+        self, claim_id: UUID, request: DecisionRequest, decided_by: UUID
+    ) -> DecisionResult | None:
+        """Save the decision, its payments, the new status and the history, or none of them."""
+        with self._sessions.begin() as session:
+            row = session.get(ClaimRow, claim_id, with_for_update=True)
+            if row is None:
+                return None
+            current = ClaimStatus(row.status)
+            new = STATUS_AFTER_DECISION[request.action]
+            if current != ClaimStatus.PROPOSED:
+                raise InvalidTransitionError(current, new)
+            check_transition(current, new)
+
+            approved = request.action == DecisionAction.APPROVE
+            decision = Decision(
+                claim_id=claim_id,
+                action=request.action,
+                reason=request.reason,
+                split=to_claim(row).payees if approved else None,
+                decided_by=decided_by,
+            )
+            session.add(to_decision_row(decision))
+            session.flush()
+
+            payments = []
+            if request.payable is not None:
+                amounts = split_amount(request.payable, [p.share_percent for p in row.payees])
+                for payee, amount in zip(row.payees, amounts, strict=True):
+                    if amount == 0:
+                        continue
+                    payment = Payment(decision_id=decision.id, payee_name=payee.name, amount=amount)
+                    payments.append(payment)
+                    session.add(to_payment_row(payment, payee.id))
+
+            row.status = new.value
+            session.add(
+                AuditEventRow(
+                    claim_id=claim_id,
+                    actor_kind=ActorKind.USER.value,
+                    actor_user_id=decided_by,
+                    action=AUDIT_ACTIONS[request.action],
+                    before={"status": current.value},
+                    after={"status": new.value, "decision_id": str(decision.id)},
+                )
+            )
+            return DecisionResult(claim=to_claim(row), decision=decision, payments=payments)
+
     def history(self, claim_id: UUID) -> Sequence[AuditEvent]:
         events = (
             select(AuditEventRow)
@@ -127,6 +228,7 @@ class PostgresClaimRepository:
                 AuditEvent(
                     claim_id=row.claim_id,
                     actor_kind=ActorKind(row.actor_kind),
+                    actor_user_id=row.actor_user_id,
                     action=row.action,
                     before=row.before,
                     after=row.after,
