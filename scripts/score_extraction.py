@@ -11,13 +11,12 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-import anthropic
 from generate_claims import COUNT, SampleClaim, generate
 
 from claims_copilot.config import Settings
 from claims_copilot.domain.models import ClaimStatus
 from claims_copilot.ingest.extract import ExtractionResult, extract_claim
-from claims_copilot.llm.base import LLMProvider
+from claims_copilot.llm.base import LLMError, LLMProvider
 from claims_copilot.llm.claude import ClaudeProvider
 
 FIELDS = ["policy_number", "claimant_name", "loss_date", "reported_amount", "payee_names"]
@@ -129,7 +128,7 @@ def main() -> None:
     try:
         provider = ClaudeProvider(options.model)
         scores = score_all(generate()[: options.count], provider, today)
-    except (anthropic.AnthropicError, TypeError) as error:
+    except LLMError as error:
         sys.exit(f"Claude could not be used: {error}")
     print(report(options.model, scores, today))
 

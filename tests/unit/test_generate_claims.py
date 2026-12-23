@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from generate_claims import MISSING, OUTPUT, SampleClaim, amount_in_words, generate, write_date
 
-from claims_copilot.domain.models import ClaimCreate, Payee, PayeeRole
+from claims_copilot.domain.models import ClaimCreate, PayeeCreate, PayeeRole
 from claims_copilot.ingest.document import read_document
 
 CLAIMS = generate()
@@ -63,7 +63,7 @@ def test_complete_answers_make_a_valid_claim(claim: SampleClaim) -> None:
     saved = ClaimCreate(
         **truth,
         description="Damage",
-        payees=[Payee(name=names[0], role=PayeeRole.INSURED, share_percent="100")],
+        payees=[PayeeCreate(name=names[0], role=PayeeRole.INSURED, share_percent="100")],
     )
 
     assert f"{saved.reported_amount:.2f}" == truth["reported_amount"]

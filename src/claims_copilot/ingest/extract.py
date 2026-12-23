@@ -1,5 +1,6 @@
 """Read a claim document with an AI, check every answer, and never guess a missing value."""
 
+import json
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -9,17 +10,25 @@ from typing import Any
 from pydantic import TypeAdapter, ValidationError
 
 from claims_copilot.domain.models import (
+    Claim,
     ClaimExtraction,
     ClaimStatus,
     ExtractedDate,
     ExtractedMoney,
     ExtractedText,
     Money,
+    Payee,
+    PayeeRole,
     PolicyNumber,
+    SavedExtraction,
+    utc_now,
 )
+from claims_copilot.domain.states import WrongStatusError
 from claims_copilot.llm.base import LLMProvider, Reply, Tool
 
 MAX_ATTEMPTS = 2
+MAX_NAME = 200
+MAX_DESCRIPTION = 5000
 POLICY_NUMBER: TypeAdapter[str] = TypeAdapter(PolicyNumber)
 MONEY: TypeAdapter[Decimal] = TypeAdapter(Money)
 
@@ -86,6 +95,8 @@ def check_reply(
 ) -> tuple[ClaimExtraction | None, list[str]]:
     if reply.tool_input is None:
         return None, ["record_claim was not called"]
+    if "\\u0000" in json.dumps(reply.tool_input):
+        return None, ["the answer has a character that cannot be saved"]
     try:
         extraction = ClaimExtraction.model_validate(reply.tool_input)
     except ValidationError as error:
@@ -144,6 +155,10 @@ def value_problems(extraction: ClaimExtraction, today: date) -> list[str]:
         for name, field in fields(extraction)
         if field.value == ""
     ]
+    for name, field in fields(extraction):
+        limit = MAX_DESCRIPTION if name == "description" else MAX_NAME
+        if isinstance(field.value, str) and len(field.value) > limit:
+            problems.append(f"{name}: must be at most {limit} characters")
     return problems
 
 
@@ -160,3 +175,45 @@ def missing_fields(extraction: ClaimExtraction) -> list[str]:
     if not extraction.payee_names:
         missing.append("payee_names")
     return missing
+
+
+def fill_claim(claim: Claim, result: ExtractionResult) -> Claim:
+    """Return the claim after reading. If an answer failed a check, no detail is filled in."""
+    if claim.status != ClaimStatus.RECEIVED:
+        raise WrongStatusError(claim.status)
+    found = result.extraction
+    details: dict[str, Any] = {}
+    if found is not None and not result.problems:
+        details = {
+            "policy_number": found.policy_number.value,
+            "claimant_name": found.claimant_name.value,
+            "loss_date": found.loss_date.value,
+            "reported_amount": found.reported_amount.value,
+            "description": found.description.value,
+            "payees": payees(found),
+        }
+    saved = SavedExtraction(fields=found, missing=result.missing, problems=result.problems)
+    return claim.model_copy(
+        update={
+            **details,
+            "extraction": saved,
+            "status": result.status,
+            "version": claim.version + 1,
+            "updated_at": utc_now(),
+        }
+    )
+
+
+def payees(extraction: ClaimExtraction) -> list[Payee]:
+    """A letter names the payees but not their shares, so only a single payee gets one: 100%."""
+    names = list(dict.fromkeys(payee.value for payee in extraction.payee_names if payee.value))
+    share = Decimal("100.00") if len(names) == 1 else None
+    claimant = extraction.claimant_name.value
+    return [
+        Payee(
+            name=name,
+            role=PayeeRole.INSURED if name == claimant else None,
+            share_percent=share,
+        )
+        for name in names
+    ]

@@ -20,6 +20,11 @@ class Reply:
     tool_input: dict[str, Any] | None
     input_tokens: int = 0
     output_tokens: int = 0
+    model: str | None = None
+
+
+class LLMError(Exception):
+    """The AI could not be used, for example because of a timeout or a missing sign-in."""
 
 
 class LLMProvider(Protocol):
