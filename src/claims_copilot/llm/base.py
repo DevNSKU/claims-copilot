@@ -15,9 +15,11 @@ class Tool:
 
 @dataclass(frozen=True)
 class Reply:
-    """The filled-in form, or None if the AI did not use it."""
+    """The filled-in form, or None if the AI gave no usable one, and the tokens it cost."""
 
     tool_input: dict[str, Any] | None
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 class LLMProvider(Protocol):
