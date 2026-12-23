@@ -21,6 +21,12 @@ ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
 TEST_DATABASE = "claims_test"
 
 
+def alembic_config(database_url: str) -> Config:
+    config = Config(ALEMBIC_INI)
+    config.attributes["database_url"] = database_url
+    return config
+
+
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
     url = make_url(Settings().database_url)
@@ -37,9 +43,7 @@ def test_database_url() -> str:
         admin.dispose()
 
     test_url = url.set(database=TEST_DATABASE).render_as_string(hide_password=False)
-    config = Config(ALEMBIC_INI)
-    config.attributes["database_url"] = test_url
-    command.upgrade(config, "head")
+    command.upgrade(alembic_config(test_url), "head")
     return test_url
 
 
@@ -71,5 +75,6 @@ def adjuster_id(engine: Engine) -> UUID:
 def proposed(repository: PostgresClaimRepository) -> Claim:
     claim = repository.add(make_claim())
     repository.change_status(claim.id, ClaimStatus.EXTRACTED, ActorKind.AI)
-    repository.change_status(claim.id, ClaimStatus.PROPOSED, ActorKind.AI)
-    return claim
+    proposed = repository.change_status(claim.id, ClaimStatus.PROPOSED, ActorKind.AI)
+    assert proposed is not None
+    return proposed

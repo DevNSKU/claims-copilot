@@ -70,6 +70,4 @@ def test_final_status_needs_a_decision(
     with pytest.raises(DecisionRequiredError):
         repository.change_status(proposed.id, final, ActorKind.AI)
 
-    assert repository.get(proposed.id) == proposed.model_copy(
-        update={"status": ClaimStatus.PROPOSED}
-    )
+    assert repository.get(proposed.id) == proposed

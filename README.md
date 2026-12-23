@@ -6,7 +6,7 @@ All claims, people and policies in this repository are synthetic. Policy wording
 
 ## Status
 
-Milestone 2 of 10: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. One command starts the API and the database with demo claims. Decisions are not in the API yet.
+Milestone 2 of 10: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. Each claim has a readable number such as `CLM-1001` and a version that goes up on every change. One command starts the API and the database with demo claims. Decisions are not in the API yet.
 
 ## Run it
 

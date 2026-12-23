@@ -22,6 +22,7 @@ from claims_copilot.domain.models import (
     AuditEvent,
     Claim,
     ClaimStatus,
+    Currency,
     Decision,
     DecisionAction,
     DecisionRequest,
@@ -29,6 +30,7 @@ from claims_copilot.domain.models import (
     Payee,
     PayeeRole,
     Payment,
+    utc_now,
 )
 from claims_copilot.domain.money import split_amount
 from claims_copilot.domain.states import (
@@ -59,8 +61,9 @@ class InMemoryClaimRepository:
         self._claims: dict[UUID, Claim] = {}
 
     def add(self, claim: Claim) -> Claim:
-        self._claims[claim.id] = claim
-        return claim
+        saved = claim.model_copy(update={"claim_number": f"CLM-{1001 + len(self._claims)}"})
+        self._claims[saved.id] = saved
+        return saved
 
     def get(self, claim_id: UUID) -> Claim | None:
         return self._claims.get(claim_id)
@@ -78,12 +81,15 @@ def to_row(claim: Claim) -> ClaimRow:
     return ClaimRow(
         id=claim.id,
         status=claim.status.value,
+        version=claim.version,
         policy_number=claim.policy_number,
         claimant_name=claim.claimant_name,
         loss_date=claim.loss_date,
         reported_amount=claim.reported_amount,
+        currency=claim.currency.value,
         description=claim.description,
         created_at=claim.created_at,
+        updated_at=claim.updated_at,
         payees=[
             PayeeRow(
                 position=position,
@@ -99,18 +105,28 @@ def to_row(claim: Claim) -> ClaimRow:
 def to_claim(row: ClaimRow) -> Claim:
     return Claim(
         id=row.id,
+        claim_number=row.claim_number,
         status=ClaimStatus(row.status),
+        version=row.version,
         policy_number=row.policy_number,
         claimant_name=row.claimant_name,
         loss_date=row.loss_date,
         reported_amount=row.reported_amount,
+        currency=Currency(row.currency),
         description=row.description,
         created_at=row.created_at,
+        updated_at=row.updated_at,
         payees=[
             Payee(name=payee.name, role=PayeeRole(payee.role), share_percent=payee.share_percent)
             for payee in row.payees
         ],
     )
+
+
+def set_status(row: ClaimRow, new: ClaimStatus) -> None:
+    row.status = new.value
+    row.version += 1
+    row.updated_at = utc_now()
 
 
 def to_decision_row(decision: Decision) -> DecisionRow:
@@ -133,7 +149,7 @@ def to_payment_row(payment: Payment, payee_id: UUID) -> PaymentRow:
         decision_action=DecisionAction.APPROVE.value,
         payee_id=payee_id,
         amount=payment.amount,
-        currency=payment.currency,
+        currency=payment.currency.value,
         status=payment.status,
         created_at=payment.created_at,
     )
@@ -145,8 +161,10 @@ class PostgresClaimRepository:
 
     def add(self, claim: Claim) -> Claim:
         with self._sessions.begin() as session:
-            session.add(to_row(claim))
+            row = to_row(claim)
+            session.add(row)
             session.flush()
+            saved = claim.model_copy(update={"claim_number": row.claim_number})
             session.add(
                 AuditEventRow(
                     claim_id=claim.id,
@@ -155,7 +173,7 @@ class PostgresClaimRepository:
                     after={"status": claim.status.value},
                 )
             )
-        return claim
+        return saved
 
     def change_status(self, claim_id: UUID, new: ClaimStatus, actor: ActorKind) -> Claim | None:
         if new in DECISION_ONLY_STATUSES:
@@ -166,7 +184,7 @@ class PostgresClaimRepository:
                 return None
             current = ClaimStatus(row.status)
             check_transition(current, new)
-            row.status = new.value
+            set_status(row, new)
             session.add(
                 AuditEventRow(
                     claim_id=claim_id,
@@ -230,11 +248,16 @@ class PostgresClaimRepository:
                 for payee, amount in zip(row.payees, amounts, strict=True):
                     if amount == 0:
                         continue
-                    payment = Payment(decision_id=decision.id, payee_name=payee.name, amount=amount)
+                    payment = Payment(
+                        decision_id=decision.id,
+                        payee_name=payee.name,
+                        amount=amount,
+                        currency=Currency(row.currency),
+                    )
                     payments.append(payment)
                     session.add(to_payment_row(payment, payee.id))
 
-            row.status = new.value
+            set_status(row, new)
             session.add(
                 AuditEventRow(
                     claim_id=claim_id,

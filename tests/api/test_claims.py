@@ -45,6 +45,10 @@ def test_create_then_get_claim(client: TestClient) -> None:
     claim = created.json()
     assert created.headers["location"] == f"{CLAIMS_URL}/{claim['id']}"
     assert claim["status"] == "RECEIVED"
+    assert claim["claim_number"] == "CLM-1001"
+    assert claim["version"] == 1
+    assert claim["currency"] == "USD"
+    assert claim["updated_at"] == claim["created_at"]
     assert claim["reported_amount"] == "12500.00"
     assert claim["payees"][0]["share_percent"] == "70.00"
 
@@ -78,6 +82,16 @@ def test_invalid_body_returns_422_problem_with_field_errors(client: TestClient) 
     fields = {error["field"]: error["message"] for error in problem["errors"]}
     assert "reported_amount" in fields
     assert fields["payees"] == "payee shares must add up to 100, got 90"
+
+
+@pytest.mark.parametrize("extra", [{"claim_number": "CLM-1"}, {"version": 5}, {"currency": "EUR"}])
+def test_client_cannot_set_number_version_or_other_currency(
+    client: TestClient, extra: dict[str, Any]
+) -> None:
+    response = client.post(CLAIMS_URL, json=claim_body(**extra))
+
+    assert response.status_code == 422
+    assert [error["field"] for error in response.json()["errors"]] == list(extra)
 
 
 def test_malformed_claim_id_returns_422_problem(client: TestClient) -> None:
