@@ -34,6 +34,10 @@ class ClaimStatus(StrEnum):
     REJECTED = "REJECTED"
 
 
+class Currency(StrEnum):
+    USD = "USD"
+
+
 class PayeeRole(StrEnum):
     INSURED = "insured"
     MORTGAGEE = "mortgagee"
@@ -73,6 +77,7 @@ class ClaimCreate(DomainModel):
     claimant_name: str = Field(min_length=1, max_length=200)
     loss_date: date
     reported_amount: Money
+    currency: Currency = Currency.USD
     description: str = Field(min_length=1, max_length=5000)
     payees: list[Payee] = Field(min_length=1)
 
@@ -94,8 +99,11 @@ class ClaimCreate(DomainModel):
 
 class Claim(ClaimCreate):
     id: UUID = Field(default_factory=uuid4)
+    claim_number: str | None = Field(default=None, description="Set when the claim is saved.")
     status: ClaimStatus = ClaimStatus.RECEIVED
+    version: int = Field(default=1, ge=1, description="Goes up by one on every change.")
     created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=lambda data: data["created_at"])
 
 
 class ExtractedText(DomainModel):
@@ -159,7 +167,7 @@ class Payment(DomainModel):
     decision_id: UUID
     payee_name: str
     amount: Money
-    currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$")
+    currency: Currency = Currency.USD
     status: str = "created"
     created_at: datetime = Field(default_factory=utc_now)
 

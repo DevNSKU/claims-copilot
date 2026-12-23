@@ -60,17 +60,26 @@ class ClaimRow(Base):
             name="status_valid",
         ),
         CheckConstraint("reported_amount > 0", name="reported_amount_positive"),
+        CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint("currency IN ('USD')", name="currency_valid"),
+        UniqueConstraint("claim_number"),
         Index("ix_claims_created_at_id", "created_at", "id"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
+    claim_number: Mapped[str] = mapped_column(
+        Text, server_default=text("'CLM-' || nextval('claim_number_seq')")
+    )
     status: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(server_default=text("1"))
     policy_number: Mapped[str] = mapped_column(Text)
     claimant_name: Mapped[str] = mapped_column(Text)
     loss_date: Mapped[date]
     reported_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(CHAR(3), server_default=text("'USD'"))
     description: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     payees: Mapped[list["PayeeRow"]] = relationship(order_by="PayeeRow.position")
 
