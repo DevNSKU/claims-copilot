@@ -165,6 +165,7 @@ class ClaimExtraction(DomainModel):
 class SavedExtraction(DomainModel):
     """What the AI read, kept as it was, with what was missing or failed a check."""
 
+    model: str | None = Field(default=None, description="The AI that read the document.")
     fields: ClaimExtraction | None
     missing: list[str]
     problems: list[str]

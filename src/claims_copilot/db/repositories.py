@@ -541,7 +541,7 @@ class PostgresClaimRepository:
                         "status": after.status.value,
                         "missing": result.missing,
                         "problems": result.problems,
-                        "model": result.replies[-1].model if result.replies else None,
+                        "model": result.model,
                         "input_tokens": sum(reply.input_tokens for reply in result.replies),
                         "output_tokens": sum(reply.output_tokens for reply in result.replies),
                     },

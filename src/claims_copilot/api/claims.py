@@ -150,7 +150,10 @@ def download_document(claim_id: UUID, repository: Repository) -> Response:
 
 @router.post("/{claim_id}/extraction", response_model=Claim)
 def extract_details(claim_id: UUID, repository: Repository, provider: Provider) -> Claim:
-    """Let the AI read the claim's document and fill in its details. Uses the paid Claude API."""
+    """Read the claim's document and fill in its details.
+
+    The demo reader is used unless LLM_PROVIDER is "claude", which uses the paid Claude API.
+    """
     return found(read_claim(claim_id, repository, provider, date.today()), claim_id)
 
 
