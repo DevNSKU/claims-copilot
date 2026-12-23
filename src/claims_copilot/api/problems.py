@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from claims_copilot.db.repositories import NoDocumentError
+from claims_copilot.domain.idempotency import IdempotencyKeyReusedError
 from claims_copilot.domain.states import WrongStatusError
 from claims_copilot.ingest.document import MAX_BYTES, DocumentError, DocumentProblem
 from claims_copilot.llm.base import LLMError
@@ -70,7 +71,7 @@ async def refuse_large_requests(
 
 
 def field_path(loc: tuple[int | str, ...]) -> str:
-    parts = [part for part in loc if part not in ("body", "query", "path")]
+    parts = [part for part in loc if part not in ("body", "query", "path", "header")]
     path = ""
     for part in parts:
         path += f"[{part}]" if isinstance(part, int) else (f".{part}" if path else str(part))
@@ -118,6 +119,10 @@ async def handle_no_document(request: Request, exc: Exception) -> JSONResponse:
     return problem(request, HTTPStatus.CONFLICT, "no_document", str(exc))
 
 
+async def handle_key_reused(request: Request, exc: Exception) -> JSONResponse:
+    return problem(request, HTTPStatus.UNPROCESSABLE_ENTITY, "idempotency_key_reused", str(exc))
+
+
 async def handle_llm_error(request: Request, exc: Exception) -> JSONResponse:
     logger.error("The AI could not be used: %s", exc)
     return problem(
@@ -144,5 +149,6 @@ def add_problem_handlers(app: FastAPI) -> None:
     app.add_exception_handler(DocumentError, handle_document_error)
     app.add_exception_handler(WrongStatusError, handle_wrong_status)
     app.add_exception_handler(NoDocumentError, handle_no_document)
+    app.add_exception_handler(IdempotencyKeyReusedError, handle_key_reused)
     app.add_exception_handler(LLMError, handle_llm_error)
     app.add_exception_handler(Exception, handle_unexpected_error)

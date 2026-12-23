@@ -1,14 +1,25 @@
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel
 
 from claims_copilot.api.problems import MAX_REQUEST_BYTES
 from claims_copilot.db.repositories import ClaimRepository
+from claims_copilot.domain.idempotency import new_claim_hash
 from claims_copilot.domain.models import Claim, ClaimCreate, DocumentKind
-from claims_copilot.ingest.document import MAX_BYTES, read_upload
+from claims_copilot.ingest.document import MAX_BYTES, Upload, read_upload
 from claims_copilot.ingest.service import read_claim
 from claims_copilot.llm.base import LLMProvider
 
@@ -32,6 +43,16 @@ def get_llm_provider(request: Request) -> LLMProvider:
 
 Repository = Annotated[ClaimRepository, Depends(get_claim_repository)]
 Provider = Annotated[LLMProvider, Depends(get_llm_provider)]
+IdempotencyKey = Annotated[
+    str | None,
+    Header(
+        pattern=r"^[!-~]{1,200}$",
+        description="A new random value for each new claim. Send the same value when you retry.",
+    ),
+]
+ALREADY_CREATED: dict[int | str, dict[str, Any]] = {
+    200: {"model": Claim, "description": "A retry: the claim the first request created."}
+}
 
 
 class ClaimPage(BaseModel):
@@ -41,20 +62,50 @@ class ClaimPage(BaseModel):
     offset: int
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=Claim)
-def create_claim(body: ClaimCreate, response: Response, repository: Repository) -> Claim:
-    claim = repository.add(Claim(**body.model_dump()))
-    response.headers["Location"] = f"{router.prefix}/{claim.id}"
-    return claim
+@router.post(
+    "", status_code=status.HTTP_201_CREATED, response_model=Claim, responses=ALREADY_CREATED
+)
+def create_claim(
+    body: ClaimCreate,
+    response: Response,
+    repository: Repository,
+    idempotency_key: IdempotencyKey = None,
+) -> Claim:
+    claim = Claim(**body.model_dump())
+    return save_new(claim, None, idempotency_key, new_claim_hash(body), response, repository)
 
 
-@router.post("/upload", status_code=status.HTTP_201_CREATED, response_model=Claim)
-def upload_claim(file: UploadFile, response: Response, repository: Repository) -> Claim:
+@router.post(
+    "/upload", status_code=status.HTTP_201_CREATED, response_model=Claim, responses=ALREADY_CREATED
+)
+def upload_claim(
+    file: UploadFile,
+    response: Response,
+    repository: Repository,
+    idempotency_key: IdempotencyKey = None,
+) -> Claim:
     """Start a claim from a PDF or plain text file. Its details are filled in later."""
     upload = read_upload(file.filename, file.file.read(MAX_BYTES + 1))
-    claim = repository.add(Claim(), upload)
-    response.headers["Location"] = f"{router.prefix}/{claim.id}"
-    return claim
+    request_hash = new_claim_hash(upload.document)
+    return save_new(Claim(), upload, idempotency_key, request_hash, response, repository)
+
+
+def save_new(
+    claim: Claim,
+    upload: Upload | None,
+    key: str | None,
+    request_hash: str,
+    response: Response,
+    repository: ClaimRepository,
+) -> Claim:
+    if key is None:
+        saved, is_new = repository.add(claim, upload), True
+    else:
+        saved, is_new = repository.add_once(claim, upload, key, request_hash)
+    if not is_new:
+        response.status_code = status.HTTP_200_OK
+    response.headers["Location"] = f"{router.prefix}/{saved.id}"
+    return saved
 
 
 @router.get("", response_model=ClaimPage)

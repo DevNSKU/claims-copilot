@@ -11,9 +11,10 @@ from claims_copilot.api.claims import get_claim_repository, get_llm_provider
 from claims_copilot.api.problems import ERRORS_URL, MAX_REQUEST_BYTES
 from claims_copilot.db.repositories import InMemoryClaimRepository, NoDocumentError
 from claims_copilot.db.session import make_engine
+from claims_copilot.domain.idempotency import IdempotencyKeyReusedError
 from claims_copilot.domain.models import Claim, ClaimStatus
 from claims_copilot.domain.states import WrongStatusError
-from claims_copilot.ingest.document import MAX_BYTES
+from claims_copilot.ingest.document import MAX_BYTES, Upload
 from claims_copilot.llm.base import LLMError, Reply, Tool
 from claims_copilot.main import create_app
 
@@ -27,6 +28,11 @@ ALREADY_READ, WITHOUT_DOCUMENT, READY = uuid4(), uuid4(), uuid4()
 
 
 class BrokenRepository(InMemoryClaimRepository):
+    def add_once(
+        self, claim: Claim, upload: Upload | None, key: str, request_hash: str
+    ) -> tuple[Claim, bool]:
+        raise IdempotencyKeyReusedError
+
     def document_to_read(self, claim_id: UUID) -> str | None:
         if claim_id == ALREADY_READ:
             raise WrongStatusError(ClaimStatus.EXTRACTED)
@@ -74,6 +80,12 @@ ERRORS: dict[str, tuple[int, str, str, dict[str, Any]]] = {
     "document_unreadable": (422, "POST", UPLOAD_URL, sent_file(b"%PDF-1.7 broken")),
     "document_locked": (422, "POST", UPLOAD_URL, sent_file(LOCKED_PDF.read_bytes())),
     "document_no_text": (422, "POST", UPLOAD_URL, sent_file(b"")),
+    "idempotency_key_reused": (
+        422,
+        "POST",
+        UPLOAD_URL,
+        {**sent_file(b"A pipe burst."), "headers": {"Idempotency-Key": "used"}},
+    ),
     "validation_error": (422, "POST", CLAIMS_URL, {"json": {}}),
     "internal_server_error": (500, "GET", f"{CLAIMS_URL}/{uuid4()}", {}),
     "service_unavailable": (503, "GET", "/health", {}),
