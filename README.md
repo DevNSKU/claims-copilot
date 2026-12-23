@@ -6,7 +6,7 @@ All claims, people and policies in this repository are synthetic. Policy wording
 
 ## Status
 
-Milestone 2 of 10: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. One command starts the API and the database. Decisions are not in the API yet.
+Milestone 2 of 10: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. One command starts the API and the database with demo claims. Decisions are not in the API yet.
 
 ## Run it
 
@@ -16,7 +16,7 @@ Requires Docker.
 docker compose up -d --build --wait
 ```
 
-This starts PostgreSQL, creates the tables and starts the API. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use.
+This starts PostgreSQL, creates the tables, adds six synthetic demo claims (one for each status) and starts the API. See them at http://localhost:8011/api/v1/claims. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use.
 
 Stop it with `docker compose down`. Claims are kept in a Docker volume.
 
@@ -29,10 +29,11 @@ uv sync
 uv run pre-commit install
 docker compose up -d --wait db
 uv run alembic upgrade head
+uv run python -m claims_copilot.seed
 uv run fastapi dev src/claims_copilot/main.py
 ```
 
-This serves the API at http://localhost:8000/docs and reloads on every change. PostgreSQL listens on port 5433. The password in `docker-compose.yml` is for local development only; set `DATABASE_URL` to use another database.
+This serves the API at http://localhost:8000/docs and reloads on every change. The seed command adds the demo claims; running it again keeps existing claims as they are. PostgreSQL listens on port 5433. The password in `docker-compose.yml` is for local development only; set `DATABASE_URL` to use another database.
 
 Run the checks:
 

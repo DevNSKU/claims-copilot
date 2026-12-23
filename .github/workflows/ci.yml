@@ -68,10 +68,10 @@ jobs:
       - name: Start the app and database
         run: docker compose up -d --build --wait
 
-      - name: Check health and claims
+      - name: Check health and demo claims
         run: |
           curl --fail --silent --show-error http://localhost:8011/health
-          curl --fail --silent --show-error http://localhost:8011/api/v1/claims
+          curl --fail --silent --show-error http://localhost:8011/api/v1/claims | jq --exit-status '.total == 6'
 
       - name: Show logs
         if: failure()

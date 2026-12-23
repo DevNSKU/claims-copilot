@@ -27,13 +27,21 @@ services:
       db:
         condition: service_healthy
 
+  seed:
+    image: claims-copilot-app
+    command: ["python", "-m", "claims_copilot.seed"]
+    environment: *app-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   api:
     image: claims-copilot-app
     environment: *app-environment
     ports:
       - "127.0.0.1:${API_PORT:-8011}:8000"
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
     healthcheck:
       test:
