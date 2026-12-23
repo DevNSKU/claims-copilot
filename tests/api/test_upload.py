@@ -2,6 +2,7 @@ import hashlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -76,3 +77,46 @@ def test_huge_request_without_an_announced_size_is_refused(client: TestClient) -
 
     assert response.status_code == 413
     assert response.json()["code"] == "request_too_large"
+
+
+def test_download_returns_the_exact_file(client: TestClient) -> None:
+    claim = upload(client, PDF, "../evil.html").json()
+
+    response = client.get(f"{CLAIMS_URL}/{claim['id']}/document")
+
+    assert response.status_code == 200
+    assert response.content == PDF
+    assert response.headers["content-type"] == "application/pdf"
+    name = f"{claim['claim_number']}.pdf"
+    assert response.headers["content-disposition"] == f'attachment; filename="{name}"'
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_web_page_sent_as_a_claim_downloads_as_plain_text(client: TestClient) -> None:
+    page = b"<script>alert(1)</script>"
+    claim = upload(client, page, "letter.html").json()
+
+    response = client.get(f"{CLAIMS_URL}/{claim['id']}/document")
+
+    assert response.content == page
+    assert response.headers["content-type"] == "text/plain; charset=utf-8"
+    assert response.headers["content-disposition"].endswith('.txt"')
+
+
+def test_download_without_a_document_is_not_found(client: TestClient) -> None:
+    response = client.get(f"{CLAIMS_URL}/{uuid4()}/document")
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
+
+
+def test_same_file_again_is_accepted_with_a_warning(client: TestClient) -> None:
+    first = upload(client, PDF).json()
+    second = upload(client, PDF, "another-name.pdf")
+
+    assert first["warnings"] == []
+    assert second.status_code == 201
+    assert second.json()["warnings"] == [
+        {"code": "duplicate_document", "claim_number": first["claim_number"]}
+    ]

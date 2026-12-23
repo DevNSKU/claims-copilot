@@ -21,7 +21,7 @@ Use `code` in programs. `detail` is written for people and can change.
 
 ## not_found
 
-**Status 404.** The claim or the address does not exist. Check the claim ID and the path.
+**Status 404.** The claim or the address does not exist, or the claim has no document to download. Check the claim ID and the path.
 
 ## method_not_allowed
 

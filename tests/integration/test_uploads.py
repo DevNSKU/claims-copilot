@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from alembic import command
 from sqlalchemy import Engine, select, text
@@ -6,9 +8,16 @@ from sqlalchemy.exc import IntegrityError
 from claims_copilot.db.repositories import PostgresClaimRepository
 from claims_copilot.db.session import make_session_factory
 from claims_copilot.db.tables import ClaimDocumentRow
-from claims_copilot.domain.models import ActorKind, Claim, ClaimStatus
+from claims_copilot.domain.models import (
+    ActorKind,
+    Claim,
+    ClaimStatus,
+    ClaimWarning,
+    DocumentKind,
+    WarningCode,
+)
 from claims_copilot.domain.states import MissingDetailsError
-from claims_copilot.ingest.document import read_upload
+from claims_copilot.ingest.document import StoredFile, read_upload
 
 from .conftest import alembic_config
 from .factories import make_claim
@@ -76,3 +85,40 @@ def test_migration_keeps_existing_claims(
 
     assert repository.get(saved.id) == saved
     command.check(config)
+
+
+def test_stored_file_is_the_exact_file(repository: PostgresClaimRepository) -> None:
+    claim = repository.add(Claim(), read_upload("letter.txt", LETTER))
+    without_file = repository.add(make_claim())
+    assert claim.claim_number is not None
+
+    assert repository.stored_file(claim.id) == StoredFile(
+        claim.claim_number, DocumentKind.TEXT, LETTER
+    )
+    assert repository.stored_file(without_file.id) is None
+    assert repository.stored_file(uuid4()) is None
+
+
+def test_every_copy_points_to_the_first_claim(repository: PostgresClaimRepository) -> None:
+    first, second, third = (
+        repository.add(Claim(), read_upload(f"{name}.txt", LETTER)) for name in "abc"
+    )
+    other = repository.add(Claim(), read_upload("a.txt", b"Another letter."))
+    assert first.claim_number is not None
+    warning = ClaimWarning(code=WarningCode.DUPLICATE_DOCUMENT, claim_number=first.claim_number)
+
+    assert [first.warnings, second.warnings, third.warnings] == [[], [warning], [warning]]
+    assert other.warnings == []
+    assert repository.get(first.id) == first
+    assert repository.get(third.id) == third
+    assert repository.list(limit=10, offset=0) == ([other, third, second, first], 4)
+
+
+def test_warning_stays_when_the_claim_changes(repository: PostgresClaimRepository) -> None:
+    repository.add(Claim(), read_upload("letter.txt", LETTER))
+    copy = repository.add(Claim(), read_upload("letter.txt", LETTER))
+
+    changed = repository.change_status(copy.id, ClaimStatus.NEEDS_INFO, ActorKind.AI)
+
+    assert changed is not None
+    assert changed.warnings == copy.warnings != []

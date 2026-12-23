@@ -50,6 +50,15 @@ class Upload:
     text: str
 
 
+@dataclass(frozen=True)
+class StoredFile:
+    """The original file of a claim, exactly as it was sent."""
+
+    claim_number: str
+    kind: DocumentKind
+    content: bytes
+
+
 def read_upload(filename: str | None, content: bytes) -> Upload:
     text = read_document(content)
     document = ClaimDocument(

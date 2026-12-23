@@ -43,6 +43,10 @@ class DocumentKind(StrEnum):
     TEXT = "text"
 
 
+class WarningCode(StrEnum):
+    DUPLICATE_DOCUMENT = "duplicate_document"
+
+
 class PayeeRole(StrEnum):
     INSURED = "insured"
     MORTGAGEE = "mortgagee"
@@ -175,6 +179,13 @@ class ClaimDocument(DomainModel):
     created_at: datetime = Field(default_factory=utc_now)
 
 
+class ClaimWarning(DomainModel):
+    """Something for a person to check. A warning never stops a claim."""
+
+    code: WarningCode
+    claim_number: str = Field(description="The first claim that has the same file.")
+
+
 class Claim(DomainModel):
     """A saved claim. A claim that starts from a document has no details until it is read."""
 
@@ -186,6 +197,7 @@ class Claim(DomainModel):
     description: str | None = None
     payees: list[Payee] = Field(default_factory=list)
     documents: list[ClaimDocument] = Field(default_factory=list)
+    warnings: list[ClaimWarning] = Field(default_factory=list)
     extraction: SavedExtraction | None = None
     id: UUID = Field(default_factory=uuid4)
     claim_number: str | None = Field(default=None, description="Set when the claim is saved.")

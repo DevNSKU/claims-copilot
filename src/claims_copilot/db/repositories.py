@@ -4,9 +4,10 @@ from collections.abc import Sequence
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload, sessionmaker
+from sqlalchemy.orm import Session, aliased, selectinload, sessionmaker
 
 from claims_copilot.db.tables import (
     AuditEventRow,
@@ -24,6 +25,7 @@ from claims_copilot.domain.models import (
     Claim,
     ClaimDocument,
     ClaimStatus,
+    ClaimWarning,
     Currency,
     Decision,
     DecisionAction,
@@ -34,6 +36,7 @@ from claims_copilot.domain.models import (
     PayeeRole,
     Payment,
     SavedExtraction,
+    WarningCode,
     utc_now,
 )
 from claims_copilot.domain.money import split_amount
@@ -47,7 +50,7 @@ from claims_copilot.domain.states import (
     check_transition,
     missing_for,
 )
-from claims_copilot.ingest.document import Upload
+from claims_copilot.ingest.document import StoredFile, Upload
 from claims_copilot.ingest.extract import ExtractionResult, fill_claim
 
 AUDIT_ACTIONS = {
@@ -69,6 +72,8 @@ class ClaimRepository(Protocol):
 
     def list(self, limit: int, offset: int) -> tuple[list[Claim], int]: ...
 
+    def stored_file(self, claim_id: UUID) -> StoredFile | None: ...
+
     def document_to_read(self, claim_id: UUID) -> str | None: ...
 
     def save_extraction(self, claim_id: UUID, result: ExtractionResult) -> Claim | None: ...
@@ -77,19 +82,27 @@ class ClaimRepository(Protocol):
 class InMemoryClaimRepository:
     def __init__(self) -> None:
         self._claims: dict[UUID, Claim] = {}
-        self._texts: dict[UUID, str] = {}
+        self._uploads: dict[UUID, Upload] = {}
 
     def add(self, claim: Claim, upload: Upload | None = None) -> Claim:
         saved = claim.model_copy(
             update={
                 "claim_number": f"CLM-{1001 + len(self._claims)}",
                 "documents": [upload.document] if upload else [],
+                "warnings": self._warnings(upload) if upload else [],
             }
         )
         self._claims[saved.id] = saved
         if upload is not None:
-            self._texts[saved.id] = upload.text
+            self._uploads[saved.id] = upload
         return saved
+
+    def _warnings(self, upload: Upload) -> list[ClaimWarning]:
+        for claim_id, earlier in self._uploads.items():
+            number = self._claims[claim_id].claim_number
+            if earlier.document.sha256 == upload.document.sha256 and number is not None:
+                return [duplicate_warning(number)]
+        return []
 
     def get(self, claim_id: UUID) -> Claim | None:
         return self._claims.get(claim_id)
@@ -102,15 +115,21 @@ class InMemoryClaimRepository:
         ]
         return newest_first[offset : offset + limit], len(newest_first)
 
+    def stored_file(self, claim_id: UUID) -> StoredFile | None:
+        claim, upload = self._claims.get(claim_id), self._uploads.get(claim_id)
+        if claim is None or claim.claim_number is None or upload is None:
+            return None
+        return StoredFile(claim.claim_number, upload.document.kind, upload.content)
+
     def document_to_read(self, claim_id: UUID) -> str | None:
         claim = self._claims.get(claim_id)
         if claim is None:
             return None
         if claim.status != ClaimStatus.RECEIVED:
             raise WrongStatusError(claim.status)
-        if claim_id not in self._texts:
+        if claim_id not in self._uploads:
             raise NoDocumentError
-        return self._texts[claim_id]
+        return self._uploads[claim_id].text
 
     def save_extraction(self, claim_id: UUID, result: ExtractionResult) -> Claim | None:
         claim = self._claims.get(claim_id)
@@ -118,6 +137,10 @@ class InMemoryClaimRepository:
             return None
         self._claims[claim_id] = fill_claim(claim, result)
         return self._claims[claim_id]
+
+
+def duplicate_warning(claim_number: str) -> ClaimWarning:
+    return ClaimWarning(code=WarningCode.DUPLICATE_DOCUMENT, claim_number=claim_number)
 
 
 def to_payee_rows(payees: Sequence[Payee]) -> list[PayeeRow]:
@@ -202,6 +225,37 @@ def to_claim(row: ClaimRow) -> Claim:
     )
 
 
+def first_claims_with_same_file(session: Session, claim_ids: Sequence[UUID]) -> dict[UUID, str]:
+    """For each claim whose file came in before, the number of the first claim that had it."""
+    mine, earlier = aliased(ClaimDocumentRow), aliased(ClaimDocumentRow)
+    matches = (
+        select(mine.claim_id, ClaimRow.claim_number)
+        .join(earlier, earlier.sha256 == mine.sha256)
+        .join(ClaimRow, ClaimRow.id == earlier.claim_id)
+        .where(
+            mine.claim_id.in_(claim_ids),
+            earlier.claim_id != mine.claim_id,
+            tuple_(earlier.created_at, earlier.id) < tuple_(mine.created_at, mine.id),
+        )
+        .ext(distinct_on(mine.claim_id))
+        .order_by(mine.claim_id, earlier.created_at, earlier.id)
+    )
+    return {claim_id: number for claim_id, number in session.execute(matches)}
+
+
+def to_claims(session: Session, rows: Sequence[ClaimRow]) -> list[Claim]:
+    """The claims with their warnings, using one extra query however many claims there are."""
+    duplicates = first_claims_with_same_file(session, [row.id for row in rows])
+    return [
+        to_claim(row).model_copy(
+            update={
+                "warnings": [duplicate_warning(duplicates[row.id])] if row.id in duplicates else []
+            }
+        )
+        for row in rows
+    ]
+
+
 def set_status(row: ClaimRow, new: ClaimStatus) -> None:
     row.status = new.value
     row.version += 1
@@ -245,7 +299,7 @@ class PostgresClaimRepository:
                 row.documents = [to_document_row(upload)]
             session.add(row)
             session.flush()
-            saved = to_claim(row)
+            [saved] = to_claims(session, [row])
             session.add(
                 AuditEventRow(
                     claim_id=claim.id,
@@ -278,7 +332,7 @@ class PostgresClaimRepository:
                     after={"status": new.value},
                 )
             )
-            return to_claim(row)
+            return to_claims(session, [row])[0]
 
     def decide(
         self, claim_id: UUID, request: DecisionRequest, decided_by: UUID, idempotency_key: str
@@ -353,7 +407,8 @@ class PostgresClaimRepository:
                     after={"status": new.value, "decision_id": str(decision.id)},
                 )
             )
-            result = DecisionResult(claim=to_claim(row), decision=decision, payments=payments)
+            [claim] = to_claims(session, [row])
+            result = DecisionResult(claim=claim, decision=decision, payments=payments)
             session.add(
                 IdempotencyKeyRow(
                     key=idempotency_key,
@@ -363,6 +418,21 @@ class PostgresClaimRepository:
                 )
             )
             return result
+
+    def stored_file(self, claim_id: UUID) -> StoredFile | None:
+        latest = (
+            select(ClaimRow.claim_number, ClaimDocumentRow.kind, ClaimDocumentRow.content)
+            .join(ClaimDocumentRow, ClaimDocumentRow.claim_id == ClaimRow.id)
+            .where(ClaimRow.id == claim_id)
+            .order_by(ClaimDocumentRow.created_at.desc())
+            .limit(1)
+        )
+        with self._sessions() as session:
+            found = session.execute(latest).one_or_none()
+            if found is None:
+                return None
+            number, kind, content = found
+            return StoredFile(number, DocumentKind(kind), content)
 
     def document_to_read(self, claim_id: UUID) -> str | None:
         latest = (
@@ -420,7 +490,7 @@ class PostgresClaimRepository:
                 )
             )
             session.flush()
-            return to_claim(row)
+            return to_claims(session, [row])[0]
 
     def history(self, claim_id: UUID) -> Sequence[AuditEvent]:
         events = (
@@ -445,7 +515,7 @@ class PostgresClaimRepository:
     def get(self, claim_id: UUID) -> Claim | None:
         with self._sessions() as session:
             row = session.get(ClaimRow, claim_id)
-            return to_claim(row) if row else None
+            return to_claims(session, [row])[0] if row else None
 
     def list(self, limit: int, offset: int) -> tuple[list[Claim], int]:
         page = (
@@ -457,4 +527,4 @@ class PostgresClaimRepository:
         )
         with self._sessions() as session:
             total = session.scalar(select(func.count()).select_from(ClaimRow)) or 0
-            return [to_claim(row) for row in session.scalars(page)], total
+            return to_claims(session, session.scalars(page).all()), total
