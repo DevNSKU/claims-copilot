@@ -1,14 +1,26 @@
 """RFC 9457 problem details: one error shape for every API error."""
 
+from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
+from claims_copilot.ingest.document import MAX_BYTES, DocumentError, DocumentProblem
+
 ERRORS_URL = "https://github.com/DevNSKU/claims-copilot/blob/main/docs/errors.md"
+DOCUMENT_STATUS = {
+    DocumentProblem.TOO_LARGE: 413,
+    DocumentProblem.WRONG_TYPE: 415,
+    DocumentProblem.UNREADABLE: 422,
+    DocumentProblem.LOCKED: 422,
+    DocumentProblem.NO_TEXT: 422,
+}
+FORM_OVERHEAD_BYTES = 16 * 1024
+MAX_REQUEST_BYTES = MAX_BYTES + FORM_OVERHEAD_BYTES
 PROBLEM_JSON = "application/problem+json"
 
 
@@ -32,6 +44,25 @@ def problem(
     return JSONResponse(body, status_code=status, media_type=PROBLEM_JSON)
 
 
+def request_too_large(request: Request) -> JSONResponse:
+    return problem(
+        request,
+        HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+        "request_too_large",
+        f"The request is too large. A file can be up to {MAX_BYTES // 1024**2} MB.",
+    )
+
+
+async def refuse_large_requests(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Refuse by the announced size, because FastAPI's own limit answers in plain text."""
+    announced = request.headers.get("content-length", "")
+    if announced.isdecimal() and int(announced) > MAX_REQUEST_BYTES:
+        return request_too_large(request)
+    return await call_next(request)
+
+
 def field_path(loc: tuple[int | str, ...]) -> str:
     parts = [part for part in loc if part not in ("body", "query", "path")]
     path = ""
@@ -46,6 +77,8 @@ def clean_message(message: str) -> str:
 
 async def handle_http_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, HTTPException)
+    if exc.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
+        return request_too_large(request)
     code = HTTPStatus(exc.status_code).name.lower()
     return problem(request, exc.status_code, code, str(exc.detail))
 
@@ -65,6 +98,12 @@ async def handle_validation_error(request: Request, exc: Exception) -> JSONRespo
     )
 
 
+async def handle_document_error(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, DocumentError)
+    code = f"document_{exc.problem.value}"
+    return problem(request, DOCUMENT_STATUS[exc.problem], code, str(exc))
+
+
 async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     return problem(
         request,
@@ -75,6 +114,8 @@ async def handle_unexpected_error(request: Request, exc: Exception) -> JSONRespo
 
 
 def add_problem_handlers(app: FastAPI) -> None:
+    app.middleware("http")(refuse_large_requests)
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
+    app.add_exception_handler(DocumentError, handle_document_error)
     app.add_exception_handler(Exception, handle_unexpected_error)

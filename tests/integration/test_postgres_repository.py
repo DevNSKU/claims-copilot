@@ -45,7 +45,8 @@ def test_list_returns_a_page_newest_first_with_the_full_total(
 
 
 @pytest.mark.parametrize(
-    "change", ["reported_amount = -5", "status = 'UNKNOWN'", "policy_number = NULL"]
+    "change",
+    ["reported_amount = -5", "status = 'UNKNOWN'", "status = 'EXTRACTED', policy_number = NULL"],
 )
 def test_database_refuses_bad_values(
     repository: PostgresClaimRepository, engine: Engine, change: str

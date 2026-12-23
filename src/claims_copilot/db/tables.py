@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Identity,
     Index,
+    LargeBinary,
     MetaData,
     Numeric,
     Text,
@@ -63,6 +64,11 @@ class ClaimRow(Base):
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint("currency IN ('USD')", name="currency_valid"),
         UniqueConstraint("claim_number"),
+        CheckConstraint(
+            "status IN ('RECEIVED','NEEDS_INFO') OR num_nulls(policy_number, claimant_name, "
+            "loss_date, reported_amount, description) = 0",
+            name="details_known",
+        ),
         Index("ix_claims_created_at_id", "created_at", "id"),
     )
 
@@ -72,16 +78,19 @@ class ClaimRow(Base):
     )
     status: Mapped[str] = mapped_column(Text)
     version: Mapped[int] = mapped_column(server_default=text("1"))
-    policy_number: Mapped[str] = mapped_column(Text)
-    claimant_name: Mapped[str] = mapped_column(Text)
-    loss_date: Mapped[date]
-    reported_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    policy_number: Mapped[str | None] = mapped_column(Text)
+    claimant_name: Mapped[str | None] = mapped_column(Text)
+    loss_date: Mapped[date | None]
+    reported_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     currency: Mapped[str] = mapped_column(CHAR(3), server_default=text("'USD'"))
-    description: Mapped[str] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     payees: Mapped[list["PayeeRow"]] = relationship(order_by="PayeeRow.position")
+    documents: Mapped[list["ClaimDocumentRow"]] = relationship(
+        order_by="ClaimDocumentRow.created_at"
+    )
 
 
 class PayeeRow(Base):
@@ -98,6 +107,28 @@ class PayeeRow(Base):
     name: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
     share_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+
+
+class ClaimDocumentRow(Base):
+    """The uploaded file. Its content and text load only when they are asked for."""
+
+    __tablename__ = "claim_documents"
+    __table_args__ = (
+        CheckConstraint("kind IN ('pdf','text')", name="kind_valid"),
+        CheckConstraint("size_bytes BETWEEN 1 AND 5242880", name="size_range"),
+        Index("ix_claim_documents_claim_id", "claim_id"),
+        Index("ix_claim_documents_sha256", "sha256"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    claim_id: Mapped[UUID] = mapped_column(ForeignKey("claims.id"))
+    kind: Mapped[str] = mapped_column(Text)
+    filename: Mapped[str] = mapped_column(Text)
+    size_bytes: Mapped[int]
+    sha256: Mapped[str] = mapped_column(CHAR(64))
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    plain_text: Mapped[str] = mapped_column(Text, deferred=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class DecisionRow(Base):

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from claims_copilot.db.tables import (
     AuditEventRow,
+    ClaimDocumentRow,
     ClaimRow,
     DecisionRow,
     IdempotencyKeyRow,
@@ -21,12 +22,14 @@ from claims_copilot.domain.models import (
     ActorKind,
     AuditEvent,
     Claim,
+    ClaimDocument,
     ClaimStatus,
     Currency,
     Decision,
     DecisionAction,
     DecisionRequest,
     DecisionResult,
+    DocumentKind,
     Payee,
     PayeeRole,
     Payment,
@@ -35,11 +38,14 @@ from claims_copilot.domain.models import (
 from claims_copilot.domain.money import split_amount
 from claims_copilot.domain.states import (
     DECISION_ONLY_STATUSES,
+    DETAILS_OPTIONAL_STATUSES,
     STATUS_AFTER_DECISION,
     DecisionRequiredError,
     InvalidTransitionError,
+    MissingDetailsError,
     check_transition,
 )
+from claims_copilot.ingest.document import Upload
 
 AUDIT_ACTIONS = {
     DecisionAction.APPROVE: "decision_approved",
@@ -49,7 +55,7 @@ AUDIT_ACTIONS = {
 
 
 class ClaimRepository(Protocol):
-    def add(self, claim: Claim) -> Claim: ...
+    def add(self, claim: Claim, upload: Upload | None = None) -> Claim: ...
 
     def get(self, claim_id: UUID) -> Claim | None: ...
 
@@ -60,8 +66,13 @@ class InMemoryClaimRepository:
     def __init__(self) -> None:
         self._claims: dict[UUID, Claim] = {}
 
-    def add(self, claim: Claim) -> Claim:
-        saved = claim.model_copy(update={"claim_number": f"CLM-{1001 + len(self._claims)}"})
+    def add(self, claim: Claim, upload: Upload | None = None) -> Claim:
+        saved = claim.model_copy(
+            update={
+                "claim_number": f"CLM-{1001 + len(self._claims)}",
+                "documents": [upload.document] if upload else [],
+            }
+        )
         self._claims[saved.id] = saved
         return saved
 
@@ -102,6 +113,20 @@ def to_row(claim: Claim) -> ClaimRow:
     )
 
 
+def to_document_row(upload: Upload) -> ClaimDocumentRow:
+    document = upload.document
+    return ClaimDocumentRow(
+        id=document.id,
+        kind=document.kind.value,
+        filename=document.filename,
+        size_bytes=document.size_bytes,
+        sha256=document.sha256,
+        content=upload.content,
+        plain_text=upload.text,
+        created_at=document.created_at,
+    )
+
+
 def to_claim(row: ClaimRow) -> Claim:
     return Claim(
         id=row.id,
@@ -119,6 +144,17 @@ def to_claim(row: ClaimRow) -> Claim:
         payees=[
             Payee(name=payee.name, role=PayeeRole(payee.role), share_percent=payee.share_percent)
             for payee in row.payees
+        ],
+        documents=[
+            ClaimDocument(
+                id=document.id,
+                kind=DocumentKind(document.kind),
+                filename=document.filename,
+                size_bytes=document.size_bytes,
+                sha256=document.sha256,
+                created_at=document.created_at,
+            )
+            for document in row.documents
         ],
     )
 
@@ -159,12 +195,14 @@ class PostgresClaimRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
 
-    def add(self, claim: Claim) -> Claim:
+    def add(self, claim: Claim, upload: Upload | None = None) -> Claim:
         with self._sessions.begin() as session:
             row = to_row(claim)
+            if upload is not None:
+                row.documents = [to_document_row(upload)]
             session.add(row)
             session.flush()
-            saved = claim.model_copy(update={"claim_number": row.claim_number})
+            saved = to_claim(row)
             session.add(
                 AuditEventRow(
                     claim_id=claim.id,
@@ -184,6 +222,9 @@ class PostgresClaimRepository:
                 return None
             current = ClaimStatus(row.status)
             check_transition(current, new)
+            missing = to_claim(row).missing_details
+            if missing and new not in DETAILS_OPTIONAL_STATUSES:
+                raise MissingDetailsError(new, missing)
             set_status(row, new)
             session.add(
                 AuditEventRow(
@@ -307,7 +348,7 @@ class PostgresClaimRepository:
     def list(self, limit: int, offset: int) -> tuple[list[Claim], int]:
         page = (
             select(ClaimRow)
-            .options(selectinload(ClaimRow.payees))
+            .options(selectinload(ClaimRow.payees), selectinload(ClaimRow.documents))
             .order_by(ClaimRow.created_at.desc(), ClaimRow.id.desc())
             .limit(limit)
             .offset(offset)

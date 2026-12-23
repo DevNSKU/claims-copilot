@@ -27,6 +27,30 @@ Use `code` in programs. `detail` is written for people and can change.
 
 **Status 405.** The address exists but does not support this method, for example `DELETE` on a claim. Claims cannot be deleted.
 
+## request_too_large
+
+**Status 413.** The whole request is larger than the API accepts. A file can be up to 5 MB.
+
+## document_too_large
+
+**Status 413.** The file is over 5 MB, 50 pages or 100,000 characters. Send a smaller file.
+
+## document_wrong_type
+
+**Status 415.** The file is not a PDF or plain UTF-8 text. The API looks at the content of the file, not its name.
+
+## document_unreadable
+
+**Status 422.** The PDF is damaged. Export it again and send the new copy.
+
+## document_locked
+
+**Status 422.** The PDF has a password or restrictions. Send a copy without protection.
+
+## document_no_text
+
+**Status 422.** The file has no text. Scanned pages and photos cannot be read yet.
+
 ## validation_error
 
 **Status 422.** One or more values are missing or not allowed. `errors` lists each problem:

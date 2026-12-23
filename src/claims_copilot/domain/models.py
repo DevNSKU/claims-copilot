@@ -38,6 +38,11 @@ class Currency(StrEnum):
     USD = "USD"
 
 
+class DocumentKind(StrEnum):
+    PDF = "pdf"
+    TEXT = "text"
+
+
 class PayeeRole(StrEnum):
     INSURED = "insured"
     MORTGAGEE = "mortgagee"
@@ -97,13 +102,38 @@ class ClaimCreate(DomainModel):
         return payees
 
 
-class Claim(ClaimCreate):
+class ClaimDocument(DomainModel):
+    id: UUID = Field(default_factory=uuid4)
+    kind: DocumentKind
+    filename: str = Field(min_length=1, max_length=200)
+    size_bytes: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class Claim(DomainModel):
+    """A saved claim. A claim that starts from a document has no details until it is read."""
+
+    policy_number: PolicyNumber | None = None
+    claimant_name: str | None = None
+    loss_date: date | None = None
+    reported_amount: Money | None = None
+    currency: Currency = Currency.USD
+    description: str | None = None
+    payees: list[Payee] = Field(default_factory=list)
+    documents: list[ClaimDocument] = Field(default_factory=list)
     id: UUID = Field(default_factory=uuid4)
     claim_number: str | None = Field(default=None, description="Set when the claim is saved.")
     status: ClaimStatus = ClaimStatus.RECEIVED
     version: int = Field(default=1, ge=1, description="Goes up by one on every change.")
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=lambda data: data["created_at"])
+
+    @property
+    def missing_details(self) -> list[str]:
+        details = ("policy_number", "claimant_name", "loss_date", "reported_amount", "description")
+        missing = [name for name in details if getattr(self, name) is None]
+        return missing if self.payees else [*missing, "payees"]
 
 
 Evidence = Annotated[
