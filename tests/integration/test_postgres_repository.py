@@ -1,6 +1,5 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -9,27 +8,8 @@ from sqlalchemy.exc import IntegrityError
 
 from claims_copilot.db.repositories import PostgresClaimRepository
 from claims_copilot.db.session import make_engine, make_session_factory
-from claims_copilot.domain.models import Claim, Payee, PayeeRole
 
-
-def make_claim(**overrides: Any) -> Claim:
-    values: dict[str, Any] = {
-        "policy_number": "POL-12345678",
-        "claimant_name": "Jordan Rivera",
-        "loss_date": date(2026, 12, 1),
-        "reported_amount": Decimal("12500.50"),
-        "description": "Water damage to kitchen floor after a pipe burst.",
-        "payees": [
-            Payee(name="Jordan Rivera", role=PayeeRole.INSURED, share_percent=Decimal("66.67")),
-            Payee(name="First Bank", role=PayeeRole.MORTGAGEE, share_percent=Decimal("33.33")),
-        ],
-    }
-    return Claim(**(values | overrides))
-
-
-@pytest.fixture
-def repository(engine: Engine) -> PostgresClaimRepository:
-    return PostgresClaimRepository(make_session_factory(engine))
+from .factories import make_claim
 
 
 def test_claim_survives_a_new_connection(
