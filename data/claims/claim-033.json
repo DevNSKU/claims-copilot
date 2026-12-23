@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_long",
+    "amount_words",
+    "payees_claimant_and_bank"
+  ],
+  "truth": {
+    "policy_number": "POL-51879451",
+    "claimant_name": "Ben Hale",
+    "loss_date": "2026-04-15",
+    "reported_amount": "12300.00",
+    "payee_names": [
+      "Ben Hale",
+      "Example Bank"
+    ]
+  }
+}

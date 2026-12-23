@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_no_year",
+    "amount_symbol",
+    "payees_claimant",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-35219816",
+    "claimant_name": "Jonah Eriksen",
+    "loss_date": "2026-02-22",
+    "reported_amount": "21800.00",
+    "payee_names": [
+      "Jonah Eriksen"
+    ]
+  }
+}

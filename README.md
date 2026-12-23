@@ -38,8 +38,10 @@ This serves the API at http://localhost:8000/docs and reloads on every change. T
 Run the checks:
 
 ```bash
-uv run ruff check && uv run ruff format --check && uv run mypy src tests && uv run pytest
+uv run ruff check && uv run ruff format --check && uv run mypy src tests scripts && uv run pytest
 ```
+
+`data/claims` has 40 synthetic claim emails (`.txt`), each with the correct answers (`.json`), for measuring how well the AI reads a claim. `uv run python scripts/generate_claims.py` writes the same files every time.
 
 Integration tests use a separate `claims_test` database and are skipped when PostgreSQL is not running.
 

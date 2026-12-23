@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_no_year",
+    "amount_plain",
+    "payees_claimant_and_contractor"
+  ],
+  "truth": {
+    "policy_number": "POL-44222072",
+    "claimant_name": "Ines Grant",
+    "loss_date": "2026-03-14",
+    "reported_amount": "1900.00",
+    "payee_names": [
+      "Ines Grant",
+      "Example Roofing"
+    ]
+  }
+}

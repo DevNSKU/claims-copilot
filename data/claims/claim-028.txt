@@ -1,0 +1,11 @@
+From: dev.castillo@example.com
+To: claims@example.com
+Date: 2026-06-15
+Subject: Insurance claim POL-49314126
+
+Hello,
+
+Someone broke the back door and stole a laptop and a camera on May 9, 2026. I know my deductible is $2,500. Please make the payment to me, Sample Mortgage Company and Example Roofing.
+
+Thank you,
+Dev Castillo

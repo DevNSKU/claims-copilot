@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_us_numeric",
+    "amount_plain",
+    "payees_claimant_and_contractor",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-57735624",
+    "claimant_name": "Hugo Grant",
+    "loss_date": "2026-09-30",
+    "reported_amount": "37700.00",
+    "payee_names": [
+      "Hugo Grant",
+      "Example Builders"
+    ]
+  }
+}

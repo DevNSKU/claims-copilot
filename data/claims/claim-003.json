@@ -1,0 +1,19 @@
+{
+  "traits": [
+    "date_long",
+    "amount_currency_code",
+    "payees_claimant_and_contractor",
+    "extra_amount",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-96741219",
+    "claimant_name": "Amara Fofana",
+    "loss_date": "2026-07-10",
+    "reported_amount": "2100.00",
+    "payee_names": [
+      "Amara Fofana",
+      "Example Builders"
+    ]
+  }
+}

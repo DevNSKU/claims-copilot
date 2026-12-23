@@ -1,0 +1,19 @@
+{
+  "traits": [
+    "date_days_ago",
+    "amount_symbol",
+    "payees_all_three",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-78142594",
+    "claimant_name": "Carla Eriksen",
+    "loss_date": "2026-08-05",
+    "reported_amount": "42100.00",
+    "payee_names": [
+      "Carla Eriksen",
+      "Example Bank",
+      "Example Builders"
+    ]
+  }
+}

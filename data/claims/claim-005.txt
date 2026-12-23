@@ -1,0 +1,11 @@
+From: ben.grant@example.com
+To: claims@example.com
+Date: 2026-04-25
+Subject: Insurance claim POL-14583896
+
+Hello,
+
+A pipe under the sink burst and flooded the kitchen floor on 02/28/2026. The total cost of the damage is 47900 dollars. Please make the payment to me and Example Roofing.
+
+Thank you,
+Ben Grant

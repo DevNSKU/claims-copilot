@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "amount_plain",
+    "payees_claimant_and_bank",
+    "missing_loss_date",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-31039853",
+    "claimant_name": "Amara Fofana",
+    "loss_date": null,
+    "reported_amount": "35900.00",
+    "payee_names": [
+      "Amara Fofana",
+      "Example Home Loans"
+    ]
+  }
+}

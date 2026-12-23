@@ -1,0 +1,11 @@
+From: elena.hale@example.com
+To: claims@example.com
+Date: 2026-06-30
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-33751475. Someone broke the back door and stole a laptop and a camera on 2026-05-25. The total cost of the damage is twenty-five thousand four hundred dollars. I know my deductible is $500. Please make the payment to me.
+
+Thank you,
+Elena Hale

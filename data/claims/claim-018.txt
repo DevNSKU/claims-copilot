@@ -1,0 +1,11 @@
+From: ben.castillo@example.com
+To: claims@example.com
+Date: 2026-03-18
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-93076786. A tree branch fell in a storm and broke the front window on 02/28/2026. The total cost of the damage is two thousand seven hundred dollars. I know my deductible is $500. Please make the payment to me and Example Roofing.
+
+Thank you,
+Ben Castillo

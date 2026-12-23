@@ -1,0 +1,16 @@
+{
+  "traits": [
+    "date_no_year",
+    "amount_plain",
+    "payees_claimant"
+  ],
+  "truth": {
+    "policy_number": "POL-75037186",
+    "claimant_name": "Ben Fofana",
+    "loss_date": "2026-03-03",
+    "reported_amount": "20300.00",
+    "payee_names": [
+      "Ben Fofana"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "traits": [
+    "date_iso",
+    "amount_plain",
+    "payees_claimant_and_contractor",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-15034008",
+    "claimant_name": "Ines Grant",
+    "loss_date": "2026-11-24",
+    "reported_amount": "5100.00",
+    "payee_names": [
+      "Ines Grant",
+      "Sample Restoration Services"
+    ]
+  }
+}

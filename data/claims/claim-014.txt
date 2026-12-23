@@ -1,0 +1,11 @@
+From: amara.abbott@example.com
+To: claims@example.com
+Date: 2026-05-15
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-22945288. A pipe under the sink burst and flooded the kitchen floor. The total cost of the damage is sixteen thousand six hundred dollars. Please make the payment to me and Example Bank.
+
+Thank you,
+Amara Abbott

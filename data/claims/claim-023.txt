@@ -1,0 +1,11 @@
+From: grace.fofana@example.com
+To: claims@example.com
+Date: 2026-10-29
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-41207329. A grease fire on the stove damaged the cabinets and one wall on Oct 9. The total cost of the damage is $18,300.00. I know my deductible is $1,000. Please make the payment to me and Example Roofing.
+
+Thank you,
+Grace Fofana

@@ -1,0 +1,19 @@
+{
+  "traits": [
+    "date_long",
+    "payees_all_three",
+    "missing_reported_amount",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-49314126",
+    "claimant_name": "Dev Castillo",
+    "loss_date": "2026-05-09",
+    "reported_amount": null,
+    "payee_names": [
+      "Dev Castillo",
+      "Sample Mortgage Company",
+      "Example Roofing"
+    ]
+  }
+}

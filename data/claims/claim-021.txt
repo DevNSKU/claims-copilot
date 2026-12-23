@@ -1,0 +1,11 @@
+From: carla.brandt@example.com
+To: claims@example.com
+Date: 2026-10-25
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-34065539. A tree branch fell in a storm and broke the front window two days ago. The total cost of the damage is USD 34,000. I also called your office on October 24. Please make the payment to me.
+
+Thank you,
+Carla Brandt

@@ -1,0 +1,19 @@
+{
+  "traits": [
+    "date_days_ago",
+    "amount_symbol",
+    "payees_claimant_and_contractor",
+    "missing_policy_number",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": null,
+    "claimant_name": "Ines Grant",
+    "loss_date": "2026-07-24",
+    "reported_amount": "10300.00",
+    "payee_names": [
+      "Ines Grant",
+      "Sample Restoration Services"
+    ]
+  }
+}

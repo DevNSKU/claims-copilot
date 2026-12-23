@@ -1,0 +1,16 @@
+{
+  "traits": [
+    "date_iso",
+    "amount_symbol",
+    "payees_claimant"
+  ],
+  "truth": {
+    "policy_number": "POL-66966881",
+    "claimant_name": "Hugo Dhillon",
+    "loss_date": "2026-05-31",
+    "reported_amount": "17700.00",
+    "payee_names": [
+      "Hugo Dhillon"
+    ]
+  }
+}

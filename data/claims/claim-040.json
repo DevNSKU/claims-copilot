@@ -1,0 +1,14 @@
+{
+  "traits": [
+    "date_iso",
+    "amount_currency_code",
+    "missing_payee_names"
+  ],
+  "truth": {
+    "policy_number": "POL-98674504",
+    "claimant_name": "Dev Brandt",
+    "loss_date": "2026-05-09",
+    "reported_amount": "1700.00",
+    "payee_names": []
+  }
+}

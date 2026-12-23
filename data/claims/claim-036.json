@@ -1,0 +1,19 @@
+{
+  "traits": [
+    "date_days_ago",
+    "payees_all_three",
+    "missing_reported_amount",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-45763098",
+    "claimant_name": "Ben Fofana",
+    "loss_date": "2026-08-24",
+    "reported_amount": null,
+    "payee_names": [
+      "Ben Fofana",
+      "Example Home Loans",
+      "Example Builders"
+    ]
+  }
+}

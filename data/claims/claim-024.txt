@@ -1,0 +1,11 @@
+From: jonah.eriksen@example.com
+To: claims@example.com
+Date: 2026-04-06
+Subject: Insurance claim POL-35219816
+
+Hello,
+
+Hail broke several roof tiles and rain came into the attic on Feb 22. The total cost of the damage is $21,800.00. I also called your office on April 5. Please make the payment to me.
+
+Thank you,
+Jonah Eriksen

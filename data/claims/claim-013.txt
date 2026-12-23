@@ -1,0 +1,11 @@
+From: elena.fofana@example.com
+To: claims@example.com
+Date: 2026-05-28
+Subject: Insurance claim POL-31661517
+
+Hello,
+
+Someone broke the back door and stole a laptop and a camera on 2026-05-09. The total cost of the damage is 4000 dollars. Please make the payment to me and Example Bank.
+
+Thank you,
+Elena Fofana

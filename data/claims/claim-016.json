@@ -1,0 +1,19 @@
+{
+  "traits": [
+    "date_long",
+    "amount_words",
+    "payees_all_three",
+    "extra_date"
+  ],
+  "truth": {
+    "policy_number": "POL-62217045",
+    "claimant_name": "Farid Eriksen",
+    "loss_date": "2026-05-19",
+    "reported_amount": "3700.00",
+    "payee_names": [
+      "Farid Eriksen",
+      "Example Home Loans",
+      "Example Builders"
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "traits": [
+    "date_iso",
+    "amount_words",
+    "payees_claimant",
+    "extra_amount"
+  ],
+  "truth": {
+    "policy_number": "POL-33751475",
+    "claimant_name": "Elena Hale",
+    "loss_date": "2026-05-25",
+    "reported_amount": "25400.00",
+    "payee_names": [
+      "Elena Hale"
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+From: farid.abbott@example.com
+To: claims@example.com
+Date: 2026-01-20
+Subject: Insurance claim
+
+Hello,
+
+My policy number is POL-98297510. Hail broke several roof tiles and rain came into the attic on 11/30/2025. The total cost of the damage is USD 13,200. Please make the payment to me, Sample Mortgage Company and Example Roofing.
+
+Thank you,
+Farid Abbott

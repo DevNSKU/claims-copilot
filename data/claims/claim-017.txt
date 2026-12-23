@@ -1,0 +1,11 @@
+From: ben.eriksen@example.com
+To: claims@example.com
+Date: 2026-06-27
+Subject: Insurance claim POL-65920005
+
+Hello,
+
+A tree branch fell in a storm and broke the front window on May 18, 2026. The total cost of the damage is 47000 dollars. I also called your office on June 26. Please make the payment to me and Example Bank.
+
+Thank you,
+Ben Eriksen

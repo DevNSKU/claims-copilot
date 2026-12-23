@@ -1,0 +1,16 @@
+{
+  "traits": [
+    "date_days_ago",
+    "amount_currency_code",
+    "payees_claimant"
+  ],
+  "truth": {
+    "policy_number": "POL-27528726",
+    "claimant_name": "Ines Eriksen",
+    "loss_date": "2026-06-27",
+    "reported_amount": "43400.00",
+    "payee_names": [
+      "Ines Eriksen"
+    ]
+  }
+}
