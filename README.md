@@ -16,7 +16,7 @@ Requires Docker.
 docker compose up -d --build --wait
 ```
 
-This starts PostgreSQL, creates the tables, adds six synthetic demo claims (one for each status) and starts the API. See them at http://localhost:8011/api/v1/claims. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use.
+This starts PostgreSQL, creates the tables, adds six synthetic demo claims (one for each status) and starts the API. See them at http://localhost:8011/api/v1/claims. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use. API errors are explained in [docs/errors.md](docs/errors.md).
 
 Stop it with `docker compose down`. Claims are kept in a Docker volume.
 
