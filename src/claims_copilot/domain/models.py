@@ -106,30 +106,52 @@ class Claim(ClaimCreate):
     updated_at: datetime = Field(default_factory=lambda data: data["created_at"])
 
 
+Evidence = Annotated[
+    str | None, Field(description="Exact words copied from the document that support the value.")
+]
+
+
 class ExtractedText(DomainModel):
-    value: str | None = None
-    evidence: str | None = None
+    value: str | None = Field(default=None, description="null if the document does not say.")
+    evidence: Evidence = None
 
 
 class ExtractedDate(DomainModel):
-    raw: str | None = None
-    value: date | None = None
-    evidence: str | None = None
+    raw: str | None = Field(default=None, description="The date as written in the document.")
+    value: date | None = Field(
+        default=None, description="The date as YYYY-MM-DD, or null if the document does not say."
+    )
+    evidence: Evidence = None
 
 
 class ExtractedMoney(DomainModel):
-    raw: str | None = None
-    value: Decimal | None = None
-    evidence: str | None = None
+    raw: str | None = Field(default=None, description="The amount as written in the document.")
+    value: Decimal | None = Field(
+        default=None,
+        description="The amount as a plain number such as 1234.50, or null if not given.",
+    )
+    evidence: Evidence = None
 
 
 class ClaimExtraction(DomainModel):
-    policy_number: ExtractedText = Field(default_factory=ExtractedText)
-    claimant_name: ExtractedText = Field(default_factory=ExtractedText)
-    loss_date: ExtractedDate = Field(default_factory=ExtractedDate)
-    reported_amount: ExtractedMoney = Field(default_factory=ExtractedMoney)
-    description: ExtractedText = Field(default_factory=ExtractedText)
-    payee_names: list[ExtractedText] = Field(default_factory=list)
+    policy_number: ExtractedText = Field(
+        default_factory=ExtractedText, description="Policy number, such as POL-12345678."
+    )
+    claimant_name: ExtractedText = Field(
+        default_factory=ExtractedText, description="Full name of the person making the claim."
+    )
+    loss_date: ExtractedDate = Field(
+        default_factory=ExtractedDate, description="The day the damage or loss happened."
+    )
+    reported_amount: ExtractedMoney = Field(
+        default_factory=ExtractedMoney, description="The total amount claimed."
+    )
+    description: ExtractedText = Field(
+        default_factory=ExtractedText, description="What happened, in one short sentence."
+    )
+    payee_names: list[ExtractedText] = Field(
+        default_factory=list, description="Everyone the document asks to be paid."
+    )
 
 
 class DecisionRequest(DomainModel):
