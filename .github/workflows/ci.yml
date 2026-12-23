@@ -55,3 +55,24 @@ jobs:
 
       - name: Pytest
         run: uv run pytest
+
+  docker:
+    name: docker compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the app and database
+        run: docker compose up -d --build --wait
+
+      - name: Check health and claims
+        run: |
+          curl --fail --silent --show-error http://localhost:8011/health
+          curl --fail --silent --show-error http://localhost:8011/api/v1/claims
+
+      - name: Show logs
+        if: failure()
+        run: docker compose logs
