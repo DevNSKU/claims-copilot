@@ -5,9 +5,18 @@ from typing import Protocol
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
-from claims_copilot.db.tables import AuditEventRow, ClaimRow, DecisionRow, PayeeRow, PaymentRow
+from claims_copilot.db.tables import (
+    AuditEventRow,
+    ClaimRow,
+    DecisionRow,
+    IdempotencyKeyRow,
+    PayeeRow,
+    PaymentRow,
+)
+from claims_copilot.domain.idempotency import IdempotencyKeyReusedError, request_hash
 from claims_copilot.domain.models import (
     ActorKind,
     AuditEvent,
@@ -170,13 +179,34 @@ class PostgresClaimRepository:
             return to_claim(row)
 
     def decide(
-        self, claim_id: UUID, request: DecisionRequest, decided_by: UUID
+        self, claim_id: UUID, request: DecisionRequest, decided_by: UUID, idempotency_key: str
     ) -> DecisionResult | None:
-        """Save the decision, its payments, the new status and the history, or none of them."""
+        """Save the decision, its payments, the new status and the history, or none of them.
+
+        The same request sent again with the same key returns the first result.
+        """
+        try:
+            return self._decide(claim_id, request, decided_by, idempotency_key)
+        except IntegrityError as error:
+            diag = getattr(error.orig, "diag", None)
+            if getattr(diag, "constraint_name", None) == "pk_idempotency_keys":
+                raise IdempotencyKeyReusedError from error
+            raise
+
+    def _decide(
+        self, claim_id: UUID, request: DecisionRequest, decided_by: UUID, idempotency_key: str
+    ) -> DecisionResult | None:
+        fingerprint = request_hash(claim_id, decided_by, request)
         with self._sessions.begin() as session:
             row = session.get(ClaimRow, claim_id, with_for_update=True)
             if row is None:
                 return None
+            saved = session.get(IdempotencyKeyRow, idempotency_key)
+            if saved is not None:
+                if saved.request_hash != fingerprint:
+                    raise IdempotencyKeyReusedError
+                return DecisionResult.model_validate(saved.response_body)
+
             current = ClaimStatus(row.status)
             new = STATUS_AFTER_DECISION[request.action]
             if current != ClaimStatus.PROPOSED:
@@ -215,7 +245,16 @@ class PostgresClaimRepository:
                     after={"status": new.value, "decision_id": str(decision.id)},
                 )
             )
-            return DecisionResult(claim=to_claim(row), decision=decision, payments=payments)
+            result = DecisionResult(claim=to_claim(row), decision=decision, payments=payments)
+            session.add(
+                IdempotencyKeyRow(
+                    key=idempotency_key,
+                    user_id=decided_by,
+                    request_hash=fingerprint,
+                    response_body=result.model_dump(mode="json"),
+                )
+            )
+            return result
 
     def history(self, claim_id: UUID) -> Sequence[AuditEvent]:
         events = (

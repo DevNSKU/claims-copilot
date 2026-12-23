@@ -28,6 +28,10 @@ REJECT = DecisionRequest(action=DecisionAction.REJECT, reason="Flood is not cove
 REQUEST_INFO = DecisionRequest(action=DecisionAction.REQUEST_INFO, reason="Send the invoice")
 
 
+def new_key() -> str:
+    return str(uuid4())
+
+
 def fetch(engine: Engine, sql: str) -> list[tuple[Any, ...]]:
     with engine.connect() as connection:
         return [tuple(row) for row in connection.execute(text(sql))]
@@ -36,7 +40,7 @@ def fetch(engine: Engine, sql: str) -> list[tuple[Any, ...]]:
 def test_approve_saves_decision_payments_status_and_history(
     repository: PostgresClaimRepository, engine: Engine, proposed: Claim, adjuster_id: UUID
 ) -> None:
-    result = repository.decide(proposed.id, APPROVE, adjuster_id)
+    result = repository.decide(proposed.id, APPROVE, adjuster_id, new_key())
 
     assert result is not None
     assert repository.get(proposed.id) == result.claim
@@ -81,7 +85,7 @@ def test_other_decisions_create_no_payment(
     request_: DecisionRequest,
     status: ClaimStatus,
 ) -> None:
-    result = repository.decide(proposed.id, request_, adjuster_id)
+    result = repository.decide(proposed.id, request_, adjuster_id, new_key())
 
     assert result is not None
     assert result.claim.status == status
@@ -95,7 +99,7 @@ def test_payee_whose_share_is_under_a_cent_gets_no_payment(
 ) -> None:
     one_cent = DecisionRequest(action=DecisionAction.APPROVE, payable=Decimal("0.01"))
 
-    repository.decide(proposed.id, one_cent, adjuster_id)
+    repository.decide(proposed.id, one_cent, adjuster_id, new_key())
 
     assert fetch(engine, "SELECT amount FROM payments") == [(Decimal("0.01"),)]
 
@@ -110,21 +114,21 @@ def test_claim_that_is_not_proposed_cannot_be_decided(
     claim = repository.add(make_claim())
 
     with pytest.raises(InvalidTransitionError):
-        repository.decide(claim.id, request_, adjuster_id)
+        repository.decide(claim.id, request_, adjuster_id, new_key())
 
     assert repository.get(claim.id) == claim
     assert fetch(engine, "SELECT id FROM decisions") == []
 
 
 def test_unknown_claim_returns_none(repository: PostgresClaimRepository, adjuster_id: UUID) -> None:
-    assert repository.decide(uuid4(), APPROVE, adjuster_id) is None
+    assert repository.decide(uuid4(), APPROVE, adjuster_id, new_key()) is None
 
 
 def test_unknown_adjuster_is_refused(
     repository: PostgresClaimRepository, engine: Engine, proposed: Claim
 ) -> None:
     with pytest.raises(IntegrityError, match="fk_decisions_decided_by_users"):
-        repository.decide(proposed.id, APPROVE, uuid4())
+        repository.decide(proposed.id, APPROVE, uuid4(), new_key())
 
     assert fetch(engine, "SELECT status FROM claims") == [("PROPOSED",)]
 
@@ -136,7 +140,7 @@ def test_nothing_is_saved_when_the_last_write_fails(
         connection.execute(text("ALTER TABLE audit_events RENAME TO audit_events_hidden"))
     try:
         with pytest.raises(DBAPIError):
-            repository.decide(proposed.id, APPROVE, adjuster_id)
+            repository.decide(proposed.id, APPROVE, adjuster_id, new_key())
     finally:
         with engine.begin() as connection:
             connection.execute(text("ALTER TABLE audit_events_hidden RENAME TO audit_events"))
@@ -165,7 +169,7 @@ def decide_at_once(
         def decide(request: DecisionRequest) -> bool:
             barrier.wait()
             try:
-                repository.decide(proposed.id, request, adjuster_id)
+                repository.decide(proposed.id, request, adjuster_id, new_key())
             except InvalidTransitionError:
                 return False
             return True
@@ -256,7 +260,7 @@ def test_database_refuses_bad_rows_after_an_approval(
     sql: str,
     constraint: str,
 ) -> None:
-    repository.decide(proposed.id, APPROVE, adjuster_id)
+    repository.decide(proposed.id, APPROVE, adjuster_id, new_key())
 
     with pytest.raises(IntegrityError, match=constraint), engine.begin() as connection:
         connection.execute(text(sql))
@@ -277,7 +281,7 @@ def test_database_refuses_a_payment_for_a_rejected_claim(
     claimed_action: str,
     constraint: str,
 ) -> None:
-    repository.decide(proposed.id, REJECT, adjuster_id)
+    repository.decide(proposed.id, REJECT, adjuster_id, new_key())
     sql = INSERT_PAYMENT.format(decision="d.id", action=claimed_action, amount="5")
 
     with pytest.raises(IntegrityError, match=constraint), engine.begin() as connection:
