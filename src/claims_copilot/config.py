@@ -5,3 +5,4 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://claims:claims@localhost:5433/claims"
+    claude_model: str = "claude-opus-5-6"

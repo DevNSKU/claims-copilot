@@ -47,6 +47,7 @@ class ExtractionResult:
     extraction: ClaimExtraction | None
     missing: list[str]
     problems: list[str]
+    replies: list[Reply]
 
     @property
     def status(self) -> ClaimStatus:
@@ -58,14 +59,16 @@ def extract_claim(document: str, provider: LLMProvider, today: date) -> Extracti
     """Ask the AI once, and once more with the problems listed if its answer fails a check."""
     prompt = f"<document>\n{document}\n</document>"
     extraction, problems = None, ["no answer"]
+    replies = []
     for _ in range(MAX_ATTEMPTS):
         reply = provider.ask(SYSTEM_PROMPT, prompt, RECORD_CLAIM)
+        replies.append(reply)
         extraction, problems = check_reply(reply, document, today)
         if not problems:
             break
         prompt = retry_prompt(document, problems)
     missing = missing_fields(extraction) if extraction else list(ClaimExtraction.model_fields)
-    return ExtractionResult(extraction, missing, problems)
+    return ExtractionResult(extraction, missing, problems, replies)
 
 
 def retry_prompt(document: str, problems: list[str]) -> str:

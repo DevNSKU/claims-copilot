@@ -6,7 +6,7 @@ All claims, people and policies in this repository are synthetic. Policy wording
 
 ## Status
 
-Milestone 3 of 10, in progress: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. Each claim has a readable number such as `CLM-1001` and a version that goes up on every change. One command starts the API and the database with demo claims. Decisions are not in the API yet. The code that reads claim documents and checks the AI's answers is written and tested with a fake AI; no real AI is connected yet.
+Milestone 3 of 10, in progress: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. Each claim has a readable number such as `CLM-1001` and a version that goes up on every change. One command starts the API and the database with demo claims. Decisions are not in the API yet. The code that reads claim documents and checks the AI's answers is written and tested with a fake AI; the connection to Claude is written but its accuracy has not been measured yet.
 
 ## Run it
 
@@ -42,6 +42,8 @@ uv run ruff check && uv run ruff format --check && uv run mypy src tests scripts
 ```
 
 `data/claims` has 40 synthetic claim emails (`.txt`), each with the correct answers (`.json`), for measuring how well the AI reads a claim. `uv run python scripts/generate_claims.py` writes the same files every time.
+
+`uv run python scripts/score_extraction.py --count 3` lets Claude read some of these emails and marks its answers. It uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). The tests never call the real API.
 
 Integration tests use a separate `claims_test` database and are skipped when PostgreSQL is not running.
 
