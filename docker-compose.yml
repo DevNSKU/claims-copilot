@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: claims
       POSTGRES_DB: claims
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -16,6 +16,35 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+
+  migrate:
+    build: .
+    image: claims-copilot-app
+    command: ["alembic", "upgrade", "head"]
+    environment: &app-environment
+      DATABASE_URL: postgresql+psycopg://claims:claims@db:5432/claims
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: claims-copilot-app
+    environment: *app-environment
+    ports:
+      - "127.0.0.1:${API_PORT:-8011}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=8)"
+      interval: 5s
+      timeout: 10s
+      retries: 6
+      start_period: 10s
 
 volumes:
   db-data:

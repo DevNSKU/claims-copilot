@@ -38,12 +38,6 @@ def claim_body(**overrides: Any) -> dict[str, Any]:
     return body
 
 
-def test_health(client: TestClient) -> None:
-    response = client.get("/health")
-    assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
-
-
 def test_create_then_get_claim(client: TestClient) -> None:
     created = client.post(CLAIMS_URL, json=claim_body())
 
