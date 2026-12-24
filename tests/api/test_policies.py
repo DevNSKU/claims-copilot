@@ -11,6 +11,7 @@ from claims_copilot.db.policies import InMemoryPolicyRepository
 from claims_copilot.db.repositories import InMemoryClaimRepository
 from claims_copilot.domain.policies import Policy
 from claims_copilot.llm.demo import DemoProvider
+from claims_copilot.logs import JsonFormatter
 
 from .app import signed_in_app
 
@@ -46,6 +47,18 @@ def client() -> Iterator[TestClient]:
     app.dependency_overrides[get_llm_provider] = DemoProvider
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.mark.parametrize("number", ["POL-20481937", "POL-00000000"])
+def test_policy_number_stays_out_of_the_logs(
+    client: TestClient, caplog: pytest.LogCaptureFixture, number: str
+) -> None:
+    with caplog.at_level("INFO", logger="claims_copilot"):
+        client.get(f"/api/v1/policies/{number}")
+
+    lines = [JsonFormatter().format(record) for record in caplog.records]
+    assert any("/api/v1/policies/{policy_number}" in line for line in lines)
+    assert not any(number in line for line in lines)
 
 
 def test_policy_is_found_by_its_number(client: TestClient) -> None:
