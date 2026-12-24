@@ -47,6 +47,10 @@ class PostgresClauseSearch:
         self._sessions = sessions
         self._embedder = embedder
 
+    @property
+    def uses_meaning(self) -> bool:
+        return self._embedder is not None
+
     def add_form(self, form_code: str, clauses: Sequence[ParsedClause]) -> int:
         """Save the clauses of a form that is already there. Clauses already saved are kept."""
         with self._sessions.begin() as session:

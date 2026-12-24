@@ -25,7 +25,7 @@ Use `code` in programs. `detail` is written for people and can change.
 
 ## forbidden
 
-**Status 403.** Your key is valid, but its user may only read. An adjuster has to do this.
+**Status 403.** Your key is valid, but your role does not allow this. Only an adjuster can work on claims, and only an admin can manage users.
 
 ## not_found
 

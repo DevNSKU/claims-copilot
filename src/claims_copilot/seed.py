@@ -192,6 +192,8 @@ def add_users(sessions: sessionmaker[Session]) -> UUID:
     users = PostgresUserStore(sessions)
     adjuster_id = users.add_missing(DEMO_ADJUSTER, "Alex Demo", UserRole.ADJUSTER)
     viewer_id = users.add_missing("vic.demo", "Vic Demo", UserRole.VIEWER)
+    admin_id = users.add_missing("sara.demo", "Sara Demo", UserRole.ADMIN)
+    users.add_key(admin_id, "demo-admin-key")
     users.add_key(adjuster_id, "demo-adjuster-key")
     users.add_key(viewer_id, "demo-viewer-key")
     return adjuster_id

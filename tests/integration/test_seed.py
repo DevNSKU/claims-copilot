@@ -58,7 +58,7 @@ def test_second_run_adds_nothing_and_keeps_changes(
     assert changed is not None and changed.status == ClaimStatus.EXTRACTED
     assert repository.get(own_claim.id) == own_claim
     assert count(engine, "claims") == 7
-    assert count(engine, "users") == 2
+    assert count(engine, "users") == 3
     assert count(engine, "audit_events") == events
 
 

@@ -30,7 +30,7 @@ Then start the app:
 docker compose up -d --build --wait
 ```
 
-Open http://localhost:8011 and sign in with `demo-adjuster-key`. To only look, use `demo-viewer-key`. These keys are public and only for a local demo; the demo data creates them.
+Open http://localhost:8011 and sign in with `demo-adjuster-key`. To only look, use `demo-viewer-key`. To manage users and see the settings, use `demo-admin-key`. These keys are public and only for a local demo; the demo data creates them.
 
 Six demo claims are there, one for each status. To try the whole way, upload `data/claims/claim-003.pdf` and choose "Assess this claim". The policy number in `claim-005.pdf` does not exist, and the policy in `claim-009.pdf` ended before the loss.
 
@@ -42,10 +42,10 @@ curl -H "Authorization: Bearer demo-viewer-key" http://localhost:8011/api/v1/cla
 
 A decision needs an `Idempotency-Key` header with a random value, so that a request sent twice pays once. API errors are explained in [docs/errors.md](docs/errors.md). Set `API_PORT` or `DB_PORT` if a port is already in use.
 
-To add a user, choose the role `adjuster` or `viewer`. The key is shown once:
+An admin adds people, changes roles, replaces keys and turns access off on the Users page. An admin can see claims but cannot upload, assess or decide them. The first admin is made on the command line, and the key is shown once:
 
 ```bash
-docker compose exec api python -m claims_copilot.keys b.chen "Bo Chen" --role adjuster
+docker compose exec api python -m claims_copilot.keys b.chen "Bo Chen" --role admin
 ```
 
 ### Choose the AI

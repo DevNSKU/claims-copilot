@@ -35,3 +35,9 @@ An assessment runs as a background task of the API, with its state in the databa
 ## 8. API keys instead of passwords
 
 Keys are long and random, and only their hash is stored. The web pages keep the key in a cookie that scripts cannot read. Single sign-on would be needed for real use.
+
+## 9. The person who gives access cannot pay
+
+An admin manages users but cannot upload, assess or decide claims. Nobody can change their own account, so there is always an admin left. Every change on the Users page is saved in the history, without the key.
+
+An admin could still make a key for an adjuster and use it. The history shows that a key was made and by whom, but it cannot prevent it. Single sign-on, where nobody else sees a person's sign-in, would close this gap.

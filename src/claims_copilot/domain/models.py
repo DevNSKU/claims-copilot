@@ -1,5 +1,6 @@
 """Domain models for Claims Copilot. Money is always Decimal, never float."""
 
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -57,6 +58,7 @@ class PayeeRole(StrEnum):
 
 
 class UserRole(StrEnum):
+    ADMIN = "admin"
     ADJUSTER = "adjuster"
     VIEWER = "viewer"
 
@@ -82,6 +84,30 @@ class User(DomainModel):
     username: str
     display_name: str
     role: UserRole
+
+
+class UserCreate(DomainModel):
+    username: str
+    display_name: str
+    role: UserRole
+
+    @field_validator("username")
+    @classmethod
+    def username_is_simple(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,49}", value):
+            raise ValueError("use 2 to 50 small letters, numbers, dots or dashes, such as m.lee")
+        return value
+
+    @field_validator("display_name")
+    @classmethod
+    def display_name_is_readable(cls, value: str) -> str:
+        if not 1 <= len(value) <= 100 or not value.isprintable():
+            raise ValueError("use 1 to 100 letters")
+        return value
+
+
+class ManagedUser(User):
+    active: bool
 
 
 class PayeeCreate(DomainModel):
