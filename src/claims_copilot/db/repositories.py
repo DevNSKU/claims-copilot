@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased, selectinload, sessionmaker
 
+from claims_copilot.db.policies import policies_by_number
 from claims_copilot.db.tables import (
     AuditEventRow,
     ClaimDocumentRow,
@@ -40,6 +41,7 @@ from claims_copilot.domain.models import (
     utc_now,
 )
 from claims_copilot.domain.money import split_amount
+from claims_copilot.domain.policies import Policy, policy_warnings
 from claims_copilot.domain.states import (
     DECISION_ONLY_STATUSES,
     STATUS_AFTER_DECISION,
@@ -84,7 +86,8 @@ class ClaimRepository(Protocol):
 
 
 class InMemoryClaimRepository:
-    def __init__(self) -> None:
+    def __init__(self, policies: Sequence[Policy] = ()) -> None:
+        self._policies = {policy.policy_number: policy for policy in policies}
         self._claims: dict[UUID, Claim] = {}
         self._uploads: dict[UUID, Upload] = {}
         self._keys: dict[str, tuple[str, Claim]] = {}
@@ -94,7 +97,10 @@ class InMemoryClaimRepository:
             update={
                 "claim_number": f"CLM-{1001 + len(self._claims)}",
                 "documents": [upload.document] if upload else [],
-                "warnings": self._warnings(upload) if upload else [],
+                "warnings": [
+                    *(self._duplicates(upload) if upload else []),
+                    *self._policy_warnings(claim),
+                ],
             }
         )
         self._claims[saved.id] = saved
@@ -114,7 +120,10 @@ class InMemoryClaimRepository:
         self._keys[key] = (request_hash, saved)
         return saved, True
 
-    def _warnings(self, upload: Upload) -> list[ClaimWarning]:
+    def _policy_warnings(self, claim: Claim) -> list[ClaimWarning]:
+        return policy_warnings(claim, self._policies.get(claim.policy_number or ""))
+
+    def _duplicates(self, upload: Upload) -> list[ClaimWarning]:
         for claim_id, earlier in self._uploads.items():
             number = self._claims[claim_id].claim_number
             if earlier.document.sha256 == upload.document.sha256 and number is not None:
@@ -152,7 +161,10 @@ class InMemoryClaimRepository:
         claim = self._claims.get(claim_id)
         if claim is None:
             return None
-        self._claims[claim_id] = fill_claim(claim, result)
+        filled = fill_claim(claim, result)
+        # A claim that has not been read has no policy number, so any warning is about its file.
+        warnings = [*claim.warnings, *self._policy_warnings(filled)]
+        self._claims[claim_id] = filled.model_copy(update={"warnings": warnings})
         return self._claims[claim_id]
 
 
@@ -261,16 +273,17 @@ def first_claims_with_same_file(session: Session, claim_ids: Sequence[UUID]) -> 
 
 
 def to_claims(session: Session, rows: Sequence[ClaimRow]) -> list[Claim]:
-    """The claims with their warnings, using one extra query however many claims there are."""
+    """The claims with their warnings, using two extra queries however many claims there are."""
     duplicates = first_claims_with_same_file(session, [row.id for row in rows])
-    return [
-        to_claim(row).model_copy(
-            update={
-                "warnings": [duplicate_warning(duplicates[row.id])] if row.id in duplicates else []
-            }
-        )
-        for row in rows
-    ]
+    numbers = {row.policy_number for row in rows if row.policy_number is not None}
+    policies = policies_by_number(session, numbers)
+    claims = []
+    for row in rows:
+        claim = to_claim(row)
+        warnings = [duplicate_warning(duplicates[row.id])] if row.id in duplicates else []
+        warnings += policy_warnings(claim, policies.get(row.policy_number or ""))
+        claims.append(claim.model_copy(update={"warnings": warnings}))
+    return claims
 
 
 def is_key_conflict(error: IntegrityError) -> bool:

@@ -45,6 +45,8 @@ class DocumentKind(StrEnum):
 
 class WarningCode(StrEnum):
     DUPLICATE_DOCUMENT = "duplicate_document"
+    POLICY_NOT_FOUND = "policy_not_found"
+    POLICY_NOT_ACTIVE = "policy_not_active"
 
 
 class PayeeRole(StrEnum):
@@ -184,7 +186,9 @@ class ClaimWarning(DomainModel):
     """Something for a person to check. A warning never stops a claim."""
 
     code: WarningCode
-    claim_number: str = Field(description="The first claim that has the same file.")
+    claim_number: str | None = Field(
+        default=None, description="For duplicate_document, the first claim that has the same file."
+    )
 
 
 class Claim(DomainModel):

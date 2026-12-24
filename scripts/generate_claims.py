@@ -1,4 +1,4 @@
-"""Write synthetic claim emails, as text and PDF, and the correct answers for each one.
+"""Write synthetic claim emails, as text and PDF, the correct answers, and their policies.
 
 The same seed always gives the same files: uv run python scripts/generate_claims.py
 """
@@ -18,6 +18,9 @@ from reportlab.pdfgen.canvas import Canvas
 SEED = 2026
 COUNT = 40
 OUTPUT = Path(__file__).parents[1] / "data" / "claims"
+POLICIES = Path(__file__).parents[1] / "src" / "claims_copilot" / "demo_policies.json"
+WITHOUT_POLICY = "claim-005"
+ENDED_POLICY = "claim-009"
 
 FIRST_NAMES = ["Amara", "Ben", "Carla", "Dev", "Elena", "Farid", "Grace", "Hugo", "Ines", "Jonah"]
 LAST_NAMES = ["Abbott", "Brandt", "Castillo", "Dhillon", "Eriksen", "Fofana", "Grant", "Hale"]
@@ -69,6 +72,7 @@ class SampleClaim:
     email: str
     traits: list[str]
     truth: dict[str, Any]
+    policy: dict[str, Any] | None
 
     def answers(self) -> str:
         content = {"traits": self.traits, "truth": self.truth}
@@ -141,6 +145,24 @@ def pick_payees(rng: Random, claimant: str, style: str) -> tuple[list[str], str]
     return [claimant, *others], f"Please make the payment to {text}."
 
 
+def make_policy(
+    number: str, insured: str, payees: list[str], loss_date: date, deductible: int, ended: bool
+) -> dict[str, Any]:
+    """A one-year policy that fits the letter. Its own random numbers keep the letters the same."""
+    rng = Random(number)
+    start = loss_date - timedelta(days=rng.randint(400, 500) if ended else rng.randint(20, 300))
+    return {
+        "policy_number": number,
+        "form_code": "HO-DEMO",
+        "insured_name": insured,
+        "mortgagee_name": next((name for name in payees if name in BANKS), None),
+        "coverage_limit": f"{rng.choice([40_000, 100_000, 250_000])}.00",
+        "deductible": f"{deductible or rng.choice([500, 1000, 2500])}.00",
+        "start_date": start.isoformat(),
+        "end_date": (start + timedelta(days=365)).isoformat(),
+    }
+
+
 def make_claim(
     rng: Random, number: int, date_style: str, amount_style: str, payee_style: str, missing: str
 ) -> SampleClaim:
@@ -170,6 +192,7 @@ def make_claim(
         traits.append(f"missing_{missing}")
 
     subject = "Insurance claim"
+    deductible = 0
     details = []
     if missing != "policy_number":
         if rng.random() < 0.5:
@@ -181,7 +204,8 @@ def make_claim(
     if missing != "reported_amount":
         details.append(f"The total cost of the damage is {write_amount(amount, amount_style)}.")
     if mentions_deductible:
-        details.append(f"I know my deductible is ${rng.choice([500, 1000, 2500]):,}.")
+        deductible = rng.choice([500, 1000, 2500])
+        details.append(f"I know my deductible is ${deductible:,}.")
         traits.append("extra_amount")
     if mentions_call:
         called = sent - timedelta(days=1)
@@ -206,7 +230,12 @@ def make_claim(
             "",
         ]
     )
-    return SampleClaim(f"claim-{number:03d}", email, traits, truth)
+    name = f"claim-{number:03d}"
+    policy = None
+    if missing != "policy_number" and name != WITHOUT_POLICY:
+        ended = name == ENDED_POLICY
+        policy = make_policy(policy_number, claimant, payees, loss_date, deductible, ended)
+    return SampleClaim(name, email, traits, truth, policy)
 
 
 def to_pdf(email: str) -> bytes:
@@ -238,6 +267,11 @@ def generate(seed: int = SEED, count: int = COUNT) -> list[SampleClaim]:
     return [make_claim(rng, number, *plan) for number, plan in enumerate(plans, start=1)]
 
 
+def policies_file(claims: list[SampleClaim]) -> str:
+    policies = [claim.policy for claim in claims if claim.policy is not None]
+    return json.dumps(policies, indent=2) + "\n"
+
+
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     claims = generate()
@@ -245,7 +279,8 @@ def main() -> None:
         (OUTPUT / f"{claim.name}.txt").write_text(claim.email, encoding="utf-8")
         (OUTPUT / f"{claim.name}.pdf").write_bytes(to_pdf(claim.email))
         (OUTPUT / f"{claim.name}.json").write_text(claim.answers(), encoding="utf-8")
-    print(f"Wrote {len(claims)} claims to {OUTPUT}")
+    POLICIES.write_text(policies_file(claims), encoding="utf-8")
+    print(f"Wrote {len(claims)} claims to {OUTPUT} and their policies to {POLICIES}")
 
 
 if __name__ == "__main__":

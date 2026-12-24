@@ -53,6 +53,39 @@ class UserRow(Base):
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PolicyFormRow(Base):
+    __tablename__ = "policy_forms"
+    __table_args__ = (UniqueConstraint("code"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    code: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    licence: Mapped[str] = mapped_column(Text)
+
+
+class PolicyRow(Base):
+    __tablename__ = "policies"
+    __table_args__ = (
+        UniqueConstraint("policy_number"),
+        CheckConstraint("coverage_limit > 0", name="coverage_limit_positive"),
+        CheckConstraint("deductible >= 0", name="deductible_not_negative"),
+        CheckConstraint("currency IN ('USD')", name="currency_valid"),
+        CheckConstraint("end_date > start_date", name="ends_after_start"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    policy_number: Mapped[str] = mapped_column(Text)
+    form_id: Mapped[UUID] = mapped_column(ForeignKey("policy_forms.id"))
+    insured_name: Mapped[str] = mapped_column(Text)
+    mortgagee_name: Mapped[str | None] = mapped_column(Text)
+    coverage_limit: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    deductible: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(CHAR(3))
+    start_date: Mapped[date]
+    end_date: Mapped[date]
+
+
 class ClaimRow(Base):
     __tablename__ = "claims"
     __table_args__ = (

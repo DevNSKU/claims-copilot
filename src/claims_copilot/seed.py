@@ -1,14 +1,20 @@
-"""Add synthetic demo claims, one for each status. Safe to run again: existing claims are kept."""
+"""Add synthetic demo policies, and demo claims for each status.
+
+Safe to run again: policies and claims that are already there are kept.
+"""
 
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from importlib.resources import files
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from claims_copilot.config import Settings
+from claims_copilot.db.policies import PostgresPolicyRepository
 from claims_copilot.db.repositories import PostgresClaimRepository
 from claims_copilot.db.session import make_engine
 from claims_copilot.db.tables import UserRow
@@ -22,9 +28,15 @@ from claims_copilot.domain.models import (
     PayeeRole,
     UserRole,
 )
+from claims_copilot.domain.policies import Policy, PolicyForm
 
 SEED_LOCK = 20261223
 DEMO_ADJUSTER = "alex.demo"
+DEMO_FORM = PolicyForm(
+    code="HO-DEMO",
+    title="Demo Homeowners Policy",
+    licence="MIT, written for this project",
+)
 
 
 @dataclass(frozen=True)
@@ -134,6 +146,30 @@ def demo_claims() -> list[DemoClaim]:
     ]
 
 
+def demo_policy(claim: Claim) -> Policy:
+    assert claim.policy_number is not None and claim.claimant_name is not None
+    banks = [payee.name for payee in claim.payees if payee.role == PayeeRole.MORTGAGEE]
+    return Policy(
+        policy_number=claim.policy_number,
+        form_code=DEMO_FORM.code,
+        insured_name=claim.claimant_name,
+        mortgagee_name=banks[0] if banks else None,
+        coverage_limit=Decimal("100000.00"),
+        deductible=Decimal("1000.00"),
+        start_date=date(2026, 1, 1),
+        end_date=date(2027, 1, 1),
+    )
+
+
+def demo_policies() -> list[Policy]:
+    """One policy for each demo claim, and those for the letters in data/claims."""
+    letters = files("claims_copilot").joinpath("demo_policies.json").read_bytes()
+    return [
+        *(demo_policy(demo.claim) for demo in demo_claims()),
+        *TypeAdapter(list[Policy]).validate_json(letters),
+    ]
+
+
 def demo_adjuster(sessions: sessionmaker[Session]) -> UUID:
     with sessions.begin() as session:
         user = session.scalar(select(UserRow).where(UserRow.username == DEMO_ADJUSTER))
@@ -147,11 +183,12 @@ def demo_adjuster(sessions: sessionmaker[Session]) -> UUID:
 
 
 def seed(engine: Engine) -> int:
-    """Add the missing demo claims in one transaction and return how many were added."""
+    """Add what is missing in one transaction and return how many claims were added."""
     added = 0
     with engine.begin() as connection:
         connection.execute(select(func.pg_advisory_xact_lock(SEED_LOCK)))
         sessions = sessionmaker(connection, join_transaction_mode="create_savepoint")
+        PostgresPolicyRepository(sessions).add_missing(DEMO_FORM, demo_policies())
         repository = PostgresClaimRepository(sessions)
         adjuster_id = demo_adjuster(sessions)
         for demo in demo_claims():
