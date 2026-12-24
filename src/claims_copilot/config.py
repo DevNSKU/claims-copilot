@@ -3,13 +3,13 @@ from typing import Literal, Self
 
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import make_url
+from sqlalchemy import URL, make_url
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str = "postgresql+psycopg://claims@localhost:5433/claims"
+    database_url: str = ""
     postgres_password: SecretStr | None = None
     search_model: Path = Path("models/bge-small-en-v1.5")
     llm_provider: Literal["demo", "claude", "bedrock"] = "demo"
@@ -18,8 +18,18 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def add_database_password(self) -> Self:
-        url = make_url(self.database_url)
-        if self.postgres_password and url.password is None:
-            url = url.set(password=self.postgres_password.get_secret_value())
-            self.database_url = url.render_as_string(hide_password=False)
+        password = self.postgres_password.get_secret_value() if self.postgres_password else None
+        if self.database_url:
+            url = make_url(self.database_url)
+            url = url.set(password=url.password or password)
+        else:
+            url = URL.create(
+                "postgresql+psycopg",
+                username="claims",
+                password=password,
+                host="localhost",
+                port=5433,
+                database="claims",
+            )
+        self.database_url = url.render_as_string(hide_password=False)
         return self
