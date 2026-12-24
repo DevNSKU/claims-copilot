@@ -104,7 +104,14 @@ def page_adjuster(user: Annotated[User, Depends(page_user)]) -> User:
     return user
 
 
+def page_admin(user: Annotated[User, Depends(page_user)]) -> User:
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an admin can do this.")
+    return user
+
+
 PageUser = Annotated[User, Depends(page_user)]
+PageAdmin = Annotated[User, Depends(page_admin)]
 PageAdjuster = Annotated[User, Depends(page_adjuster)]
 
 

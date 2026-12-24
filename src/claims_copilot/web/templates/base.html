@@ -10,7 +10,14 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header>
-    <a class="brand" href="/claims">Claims Copilot</a>
+    <nav aria-label="Main">
+      <a class="brand" href="/claims">Claims Copilot</a>
+      {% if user and user.role == "admin" %}
+      {% for path, name in [("/claims", "Claims"), ("/users", "Users"), ("/settings", "Settings")] %}
+      <a href="{{ path }}" {% if request.url.path.startswith(path) %}aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+      {% endif %}
+    </nav>
     {% if user %}
     <form method="post" action="/logout" class="who">
       <span>{{ user.display_name }} · {{ user.role }}</span>

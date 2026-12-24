@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<section class="card" aria-labelledby="now">
+  <h2 id="now">What runs now</h2>
+  <table>
+    <tbody>
+      <tr><th scope="row">Who reads the letters</th><td>{{ reader }}</td></tr>
+      <tr><th scope="row">Policy search</th><td>{{ search }}</td></tr>
+      <tr><th scope="row">AI cost this month</th><td>{% if cost is none %}Not known{% else %}{{ cost | money }}{% endif %}</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Read only. These are set when the app starts. Secret keys are never shown here.</p>
+</section>
+<section class="card" aria-labelledby="can">
+  <h2 id="can">What each role can do</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><td></td><th scope="col">Viewer</th><th scope="col">Adjuster</th><th scope="col">Admin</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">See claims</th><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+      <tr><th scope="row">Upload, correct and assess claims</th><td>No</td><td>Yes</td><td>No</td></tr>
+      <tr><th scope="row">Approve, reject or ask for information</th><td>No</td><td>Yes</td><td>No</td></tr>
+      <tr><th scope="row">Manage users and see settings</th><td>No</td><td>No</td><td>Yes</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

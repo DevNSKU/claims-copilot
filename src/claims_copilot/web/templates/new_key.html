@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}New key{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<section class="card warnings" aria-labelledby="new-key">
+  <h2 id="new-key">Key for {{ name }}</h2>
+  <p><strong>Copy this key now. It is not shown again.</strong>{% if replaced %} The old key has stopped working.{% endif %}</p>
+  <p>Send it to {{ name }} in a safe way. Anyone with the key can sign in as this person.</p>
+  <label for="api-key">API key</label>
+  <div class="row">
+    <input id="api-key" value="{{ key }}" readonly autocomplete="off">
+    <button id="copy" type="button" hidden>Copy</button>
+  </div>
+  <p><a href="/users">Back to users</a></p>
+</section>
+<script src="/static/copy.js"></script>
+{% endblock %}

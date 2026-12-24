@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<div class="scroll">
+<table class="people">
+  <thead><tr><th>Name</th><th>Role</th><th>Status</th><th>Change</th></tr></thead>
+  <tbody>
+  {% for person in users %}
+    <tr>
+      <td>{{ person.display_name }}<br><span class="small">{{ person.username }}</span></td>
+      <td><span class="status">{{ person.role | words }}</span></td>
+      <td {% if not person.active %}class="off"{% endif %}>{{ "Active" if person.active else "Turned off" }}</td>
+      <td>
+      {% if person.id == user.id %}
+        This is you
+      {% else %}
+        <div class="row">
+        {% if person.active %}
+          <details>
+            <summary class="button" aria-label="Change role of {{ person.display_name }}">Change role</summary>
+            <form method="post" action="/users/{{ person.id }}/role" class="row">
+              <select name="role" aria-label="New role of {{ person.display_name }}">
+                {% for role in roles %}<option value="{{ role }}" {% if person.role == role %}selected{% endif %}>{{ role | words }}</option>{% endfor %}
+              </select>
+              <button>Save</button>
+            </form>
+          </details>
+          <form method="post" action="/users/{{ person.id }}/key"><button class="plain" aria-label="New key for {{ person.display_name }}">New key</button></form>
+          <form method="post" action="/users/{{ person.id }}/active"><input type="hidden" name="active" value="false"><button class="danger" aria-label="Turn off {{ person.display_name }}">Turn off</button></form>
+        {% else %}
+          <form method="post" action="/users/{{ person.id }}/active"><input type="hidden" name="active" value="true"><button class="plain" aria-label="Turn on {{ person.display_name }}">Turn on</button></form>
+        {% endif %}
+        </div>
+      {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="small">A new key replaces the old one, which stops working at once.</p>
+
+<section class="card" aria-labelledby="add">
+  <h2 id="add">Add a user</h2>
+  <form method="post" action="/users" class="fields">
+    <div><label for="username">Username</label><input id="username" name="username" value="{{ typed.username }}" required maxlength="50" autocomplete="off" autocapitalize="none"></div>
+    <div><label for="display_name">Full name</label><input id="display_name" name="display_name" value="{{ typed.display_name }}" required maxlength="100" autocomplete="off"></div>
+    <div><label for="role">Role</label><select id="role" name="role">
+      {% for role in roles | reverse %}<option value="{{ role }}" {% if typed.role == role %}selected{% endif %}>{{ role | words }}</option>{% endfor %}
+    </select></div>
+    <button>Add user</button>
+  </form>
+</section>
+
+{% if changes %}
+<section class="card" aria-labelledby="changes">
+  <h2 id="changes">Latest changes</h2>
+  <ul class="history">
+    {% for event in changes %}
+    <li><time>{{ event.at | when }}</time> <strong>{{ event.action | words }}</strong>: {{ event.after.username }}{% if event.before %}, from {{ event.before.role }} to {{ event.after.role }}{% elif event.after.role %} as {{ event.after.role }}{% endif %}, by {{ event.actor_name }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

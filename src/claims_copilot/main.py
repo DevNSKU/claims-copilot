@@ -16,7 +16,7 @@ from claims_copilot.llm.choose import choose_provider
 from claims_copilot.logs import log_request, set_up_logs
 from claims_copilot.rag.embed import load_embedder
 from claims_copilot.rag.search import PostgresClauseSearch
-from claims_copilot.web import pages
+from claims_copilot.web import admin, pages
 
 STATIC = Path(pages.__file__).parent / "static"
 
@@ -26,6 +26,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Claims Copilot", version=__version__)
     settings = Settings()
     engine = make_engine(settings.database_url)
+    app.state.settings = settings
     app.state.engine = engine
     sessions = make_session_factory(engine)
     app.state.claim_repository = PostgresClaimRepository(sessions)
@@ -42,6 +43,7 @@ def create_app() -> FastAPI:
     app.include_router(policies.router)
     app.include_router(health.router)
     app.include_router(pages.router)
+    app.include_router(admin.router)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
 
