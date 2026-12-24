@@ -29,6 +29,8 @@ from claims_copilot.domain.models import (
     UserRole,
 )
 from claims_copilot.domain.policies import Policy, PolicyForm
+from claims_copilot.rag.chunking import split_form
+from claims_copilot.rag.search import PostgresClauseSearch
 
 SEED_LOCK = 20261223
 DEMO_ADJUSTER = "alex.demo"
@@ -170,6 +172,13 @@ def demo_policies() -> list[Policy]:
     ]
 
 
+def add_policies(sessions: sessionmaker[Session]) -> None:
+    PostgresPolicyRepository(sessions).add_missing(DEMO_FORM, demo_policies())
+    wording = files("claims_copilot").joinpath("policy_wording", f"{DEMO_FORM.code}.md")
+    clauses = split_form(wording.read_text(encoding="utf-8"))
+    PostgresClauseSearch(sessions).add_form(DEMO_FORM.code, clauses)
+
+
 def demo_adjuster(sessions: sessionmaker[Session]) -> UUID:
     with sessions.begin() as session:
         user = session.scalar(select(UserRow).where(UserRow.username == DEMO_ADJUSTER))
@@ -188,7 +197,7 @@ def seed(engine: Engine) -> int:
     with engine.begin() as connection:
         connection.execute(select(func.pg_advisory_xact_lock(SEED_LOCK)))
         sessions = sessionmaker(connection, join_transaction_mode="create_savepoint")
-        PostgresPolicyRepository(sessions).add_missing(DEMO_FORM, demo_policies())
+        add_policies(sessions)
         repository = PostgresClaimRepository(sessions)
         adjuster_id = demo_adjuster(sessions)
         for demo in demo_claims():

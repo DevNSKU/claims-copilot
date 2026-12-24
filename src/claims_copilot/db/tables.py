@@ -9,6 +9,7 @@ from sqlalchemy import (
     CHAR,
     BigInteger,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -22,7 +23,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -84,6 +85,32 @@ class PolicyRow(Base):
     currency: Mapped[str] = mapped_column(CHAR(3))
     start_date: Mapped[date]
     end_date: Mapped[date]
+
+
+class PolicyClauseRow(Base):
+    __tablename__ = "policy_clauses"
+    __table_args__ = (
+        UniqueConstraint("form_id", "section_id"),
+        CheckConstraint(
+            "kind IN ('coverage','exclusion','condition','definition','deductible','limit')",
+            name="kind_valid",
+        ),
+        Index("ix_policy_clauses_search_text", "search_text", postgresql_using="gin"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    form_id: Mapped[UUID] = mapped_column(ForeignKey("policy_forms.id"))
+    section_id: Mapped[str] = mapped_column(Text)
+    heading: Mapped[str] = mapped_column(Text)
+    heading_path: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    ordinal: Mapped[int]
+    search_text: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('english', heading || ' ' || text)", persisted=True),
+        deferred=True,
+    )
 
 
 class ClaimRow(Base):

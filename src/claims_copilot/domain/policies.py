@@ -2,7 +2,9 @@
 
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated, Self
+from uuid import UUID
 
 from pydantic import Field, model_validator
 
@@ -18,6 +20,15 @@ from claims_copilot.domain.models import (
 )
 
 Deductible = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2), TwoDecimals]
+
+
+class ClauseKind(StrEnum):
+    COVERAGE = "coverage"
+    EXCLUSION = "exclusion"
+    CONDITION = "condition"
+    DEFINITION = "definition"
+    DEDUCTIBLE = "deductible"
+    LIMIT = "limit"
 
 
 class PolicyForm(DomainModel):
@@ -48,6 +59,18 @@ class Policy(DomainModel):
 
     def active_on(self, day: date) -> bool:
         return self.start_date <= day < self.end_date
+
+
+class Clause(DomainModel):
+    """One numbered rule of a policy form."""
+
+    id: UUID
+    section_id: str = Field(description="The clause number in the policy, such as III.A.")
+    heading: str
+    heading_path: str
+    kind: ClauseKind
+    text: str
+    score: float | None = Field(default=None, description="Higher fits the search better.")
 
 
 def policy_warnings(claim: Claim, policy: Policy | None) -> list[ClaimWarning]:

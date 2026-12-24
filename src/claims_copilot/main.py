@@ -8,6 +8,7 @@ from claims_copilot.db.policies import PostgresPolicyRepository
 from claims_copilot.db.repositories import PostgresClaimRepository
 from claims_copilot.db.session import make_engine, make_session_factory
 from claims_copilot.llm.choose import choose_provider
+from claims_copilot.rag.search import PostgresClauseSearch
 
 
 def create_app() -> FastAPI:
@@ -18,6 +19,7 @@ def create_app() -> FastAPI:
     sessions = make_session_factory(engine)
     app.state.claim_repository = PostgresClaimRepository(sessions)
     app.state.policy_repository = PostgresPolicyRepository(sessions)
+    app.state.clause_search = PostgresClauseSearch(sessions)
     app.state.llm_provider = choose_provider(settings)
     add_problem_handlers(app)
     app.include_router(claims.router)
