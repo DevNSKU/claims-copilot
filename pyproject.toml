@@ -9,7 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
-    "anthropic>=2.25.0",
+    "anthropic[bedrock]>=2.25.0",
     "fastapi[standard]>=0.168.3",
     "jinja2>=3.1.6",
     "psycopg[binary]>=3.3.10",
@@ -20,12 +20,18 @@ dependencies = [
     "sqlalchemy>=2.1.10",
 ]
 
+[project.optional-dependencies]
+mcp = [
+    "mcp>=2.4.1",
+]
+
 [build-system]
 requires = ["uv_build>=0.13.15,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "mcp>=2.4.1",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",

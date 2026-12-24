@@ -1,8 +1,9 @@
-"""Ask Claude to fill in a form, using the official Anthropic library."""
+"""Ask Claude to fill in a form, directly or through AWS, with the official Anthropic library."""
 
+from dataclasses import replace
 from typing import Any
 
-from anthropic import Anthropic, AnthropicError
+from anthropic import Anthropic, AnthropicBedrock, AnthropicError
 from anthropic.types import Message
 
 from claims_copilot.llm.base import LLMError, Reply, Tool
@@ -12,7 +13,7 @@ TIMEOUT_SECONDS = 30.0
 
 
 class ClaudeProvider:
-    def __init__(self, model: str, client: Anthropic | None = None) -> None:
+    def __init__(self, model: str, client: Anthropic | AnthropicBedrock | None = None) -> None:
         self._model = model
         self._client = client or Anthropic(timeout=TIMEOUT_SECONDS)
 
@@ -41,6 +42,17 @@ class ClaudeProvider:
             tool_choice={"type": "auto", "disable_parallel_tool_use": True},
             output_config={"effort": "low"},
         )
+
+
+class BedrockProvider(ClaudeProvider):
+    """Claude in your own AWS account. AWS sign-in and region come from the environment."""
+
+    def __init__(self, model: str, client: AnthropicBedrock | None = None) -> None:
+        super().__init__(model, client or AnthropicBedrock(timeout=TIMEOUT_SECONDS))
+
+    def ask(self, system: str, prompt: str, tool: Tool) -> Reply:
+        # AWS has its own prices, so the reply keeps the AWS name of the model.
+        return replace(super().ask(system, prompt, tool), model=self._model)
 
 
 def read_response(response: Message, tool: Tool) -> Reply:

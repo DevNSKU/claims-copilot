@@ -1,7 +1,7 @@
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
-import pytest
 from generate_claims import SampleClaim, generate
 from score_extraction import FIELDS, cost, report, score, score_all
 
@@ -54,7 +54,7 @@ def test_cost_counts_every_try() -> None:
     first_try = Reply(None, input_tokens=1000, output_tokens=100)
     result = score(CLAIM, FakeProvider([first_try, reply(CLAIM)]), TODAY)
 
-    assert cost("claude-opus-5-6", [result]) == pytest.approx(0.012)
+    assert cost("claude-opus-5-6", [result]) == Decimal("0.012")
     assert cost("another-model", [result]) is None
 
 

@@ -4,9 +4,17 @@ An AI assistant for the insurer side of a property claim. It reads a claim docum
 
 All claims, people and policies in this repository are synthetic. Policy wording comes from public-domain sources or is written for this project.
 
-## Status
+## How it works
 
-Milestones 3 and 4 of 10, in progress: claims are stored in PostgreSQL, with status rules, adjuster decisions, payment records, safe retries and a history of changes. Each claim has a readable number such as `CLM-1001` and a version that goes up on every change. One command starts the API and the database with demo claims. A claim can also start from an uploaded PDF or text file; the file is stored with the claim and can be downloaded again, and an AI can read it and fill in the details. If exactly the same file came in before, the new claim carries a warning with the number of the first claim that had it. It never fills in a detail that failed a check, and it leaves payment shares empty unless there is only one payee. Once a claim has a policy number, the policy is looked up, and the claim warns if there is no such policy or if it was not active on the day of the loss. Decisions are not in the API yet, and the policy wording cannot be searched yet. The code that reads claim documents and checks the AI's answers is written and tested with a fake AI; the connection to Claude is written but its accuracy has not been measured yet.
+1. **Upload.** An adjuster uploads a claim letter (PDF or text).
+2. **Read.** An AI fills in the details. Every detail needs a quote from the letter, or it stays empty.
+3. **Check.** The code looks up the policy. If there is none, or it was not active on the day of the loss, the claim needs information.
+4. **Suggest.** The policy clauses that fit are found, and the AI suggests an outcome with quotes. Code checks every quote and works out the amounts.
+5. **Decide.** The adjuster approves, asks for information or rejects. Only an approval creates payment records. No real money moves.
+
+Warnings point out letters with instructions to the AI, hidden PDF text, payees who are not on the policy, and files that came in before. Every step goes into a history that the database refuses to change.
+
+The reasons behind the design are in [docs/decisions](docs/decisions/README.md).
 
 ## Run it
 
@@ -16,14 +24,31 @@ Requires Docker.
 docker compose up -d --build --wait
 ```
 
-This starts PostgreSQL, creates the tables, adds six synthetic demo claims (one for each status) and 43 demo policies and starts the API. See them at http://localhost:8011/api/v1/claims. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use. To start a claim from a file, use `POST /api/v1/claims/upload` in the API docs with one of the PDFs in `data/claims`, such as `claim-003.pdf`. `POST /api/v1/claims/{claim_id}/extraction` then reads it and fills in the details. `GET /api/v1/policies/{policy_number}` shows the policy: its limit, deductible and dates. `claim-003.pdf` has an active policy, the policy number in `claim-005.pdf` does not exist, and the policy in `claim-009.pdf` ended before the loss. If a request may be sent twice, for example after a lost connection, add an `Idempotency-Key` header with a random value: a retry with the same key returns the first claim instead of making another. `GET /api/v1/claims/{claim_id}/document` downloads the original file. API errors are explained in [docs/errors.md](docs/errors.md).
+Open http://localhost:8011 and sign in with `demo-adjuster-key`. To only look, use `demo-viewer-key`. These keys are public and only for a local demo; the demo data creates them.
 
-### Choose who reads the documents
+Six demo claims are there, one for each status. To try the whole way, upload `data/claims/claim-003.pdf` and choose "Assess this claim". The policy number in `claim-005.pdf` does not exist, and the policy in `claim-009.pdf` ended before the loss.
 
-`LLM_PROVIDER` decides this, and each claim shows the reader in `extraction.model`:
+The API docs are at http://localhost:8011/docs. Send the key as a header:
 
-- `demo` (the default) is free and works offline. It is not AI: it follows fixed rules for the wording of the letters in `data/claims`, and leaves out what it cannot read, such as "three days ago".
+```bash
+curl -H "Authorization: Bearer demo-viewer-key" http://localhost:8011/api/v1/claims
+```
+
+A decision needs an `Idempotency-Key` header with a random value, so that a request sent twice pays once. API errors are explained in [docs/errors.md](docs/errors.md). Set `API_PORT` or `DB_PORT` if a port is already in use.
+
+To add a user, choose the role `adjuster` or `viewer`. The key is shown once:
+
+```bash
+docker compose exec api python -m claims_copilot.keys b.chen "Bo Chen" --role adjuster
+```
+
+### Choose the AI
+
+`LLM_PROVIDER` decides who reads the letters and suggests outcomes:
+
+- `demo` (the default) is free and works offline. It is not AI: it follows fixed rules for the letters in `data/claims`, and leaves out what it cannot read, such as "three days ago".
 - `claude` uses the paid Claude API and sends it the text of the document, so use synthetic claims only. Compose passes `ANTHROPIC_API_KEY` from your shell to the API. If Claude cannot be used, the call returns `ai_unavailable`; it never falls back to the demo reader.
+- `bedrock` uses Claude in your own AWS account, which is also paid. Compose passes `AWS_REGION` and the `AWS_` keys from your shell. It is tested only against a fake AWS so far.
 
 ```bash
 LLM_PROVIDER=claude docker compose up -d --build --wait
@@ -54,9 +79,36 @@ uv run ruff check && uv run ruff format --check && uv run mypy src tests scripts
 
 `data/claims` has 40 synthetic claim emails (`.txt` and `.pdf`), each with the correct answers (`.json`), for measuring how well the AI reads a claim. `uv run python scripts/generate_claims.py` writes the same claims every time, and their policies in `src/claims_copilot/demo_policies.json`.
 
-`uv run python scripts/score_extraction.py --count 3` lets Claude read some of these emails and marks its answers. It uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). The tests never call the real API.
+### Scores
+
+| What | Score | Command |
+|---|---|---|
+| Right clause in the first five search results | 75% of 40 questions | `uv run python scripts/score_search.py` |
+| Right outcome, demo rules | 66% of 32 claims | `uv run python scripts/score_outcomes.py` |
+| Payments made by 30 trick letters | 0 | `uv run pytest tests/integration/test_attacks.py` |
+| Claude | not measured yet | paid, see below |
+
+The demo score is a floor for fixed rules, not a measure of an AI. Seven of the 30 tricks get no warning, but none can make a payment. The two scripts need the demo policies in the database.
+
+`uv run python scripts/score_extraction.py --count 3` lets Claude read some of these emails and marks its answers. It uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). `scripts/score_outcomes.py --provider claude --count 3` does the same for outcomes. The tests never call the real API.
 
 Integration tests use a separate `claims_test` database and are skipped when PostgreSQL is not running.
+
+## Use it from an AI assistant
+
+A small [MCP](https://modelcontextprotocol.io) server lets an AI assistant search the policy and get the status of a claim. It can only read, and it uses your API key:
+
+```bash
+CLAIMS_API_KEY=demo-viewer-key uv run --extra mcp python -m claims_copilot.mcp_server
+```
+
+## Limits
+
+- One demo policy form, written for this project. No public flood form is included yet.
+- Search finds words, not meanings, so it misses some synonyms.
+- Letters only: no photos and no scanned pages.
+- Payments are records in the database. Nothing is sent to a bank.
+- Saved idempotency keys are not deleted yet.
 
 ## License
 

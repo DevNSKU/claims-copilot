@@ -4,7 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -194,8 +194,12 @@ class AssessmentStore:
                 )
             )
 
-    def cost(self, claim_id: UUID) -> Decimal:
-        """What the AI cost for this claim so far, in US dollars."""
-        total = select(func.sum(LLMCallRow.cost_usd)).where(LLMCallRow.claim_id == claim_id)
+    def cost(self, claim_id: UUID) -> Decimal | None:
+        """What the AI cost for this claim in US dollars, or None if a price is not known."""
+        costs = select(LLMCallRow.cost_usd).where(
+            LLMCallRow.claim_id == claim_id, LLMCallRow.status == "ok"
+        )
         with self._sessions() as session:
-            return session.scalar(total) or Decimal("0")
+            found = session.scalars(costs).all()
+        known = [cost for cost in found if cost is not None]
+        return sum(known, Decimal("0")) if len(known) == len(found) else None

@@ -92,7 +92,9 @@ class History(BaseModel):
     total: int
     limit: int
     offset: int
-    ai_cost_usd: Decimal = Field(description="What the AI cost for this claim so far.")
+    ai_cost_usd: Decimal | None = Field(
+        description="What the AI cost for this claim so far. Null if a price is not known."
+    )
 
 
 @router.patch("/fields", response_model=Claim)

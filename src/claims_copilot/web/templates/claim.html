@@ -141,6 +141,6 @@
     <li><time>{{ event.at | when }}</time> <strong>{{ event.action | words }}</strong> by {{ event.actor_name or event.actor_kind }}{% if event.after and event.after.status %}, now {{ event.after.status | words | lower }}{% endif %}{% if event.after and event.after.reason %}: {{ event.after.reason }}{% endif %}</li>
     {% endfor %}
   </ol>
-  <p class="small">AI cost for this claim: ${{ "%.4f" | format(cost) }}</p>
+  <p class="small">AI cost for this claim: {% if cost is none %}not known{% else %}${{ "%.4f" | format(cost) }}{% endif %}</p>
 </section>
 {% endblock %}

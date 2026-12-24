@@ -4,11 +4,12 @@ from typing import Any
 
 import httpx2
 import pytest
-from anthropic import Anthropic, DefaultHttpxClient
+from anthropic import Anthropic, AnthropicBedrock, DefaultHttpxClient
 
 from claims_copilot.ingest.extract import RECORD_CLAIM
 from claims_copilot.llm.base import LLMError
-from claims_copilot.llm.claude import ClaudeProvider
+from claims_copilot.llm.claude import BedrockProvider, ClaudeProvider
+from claims_copilot.llm.record import cost_usd
 
 ANSWER = {"policy_number": {"value": "POL-12345678", "evidence": "POL-12345678"}}
 
@@ -96,3 +97,28 @@ def test_api_error_is_reported() -> None:
 
     with pytest.raises(LLMError, match="busy"):
         provider(lambda _: httpx2.Response(529, json=error)).ask("", "email", RECORD_CLAIM)
+
+
+def test_bedrock_sends_the_same_form_to_aws() -> None:
+    sent: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request)
+        return httpx2.Response(200, json=message("tool_use", tool_use()))
+
+    client = AnthropicBedrock(
+        aws_access_key="not-real",
+        aws_secret_key="not-real",
+        aws_region="us-east-1",
+        http_client=DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
+        max_retries=0,
+    )
+    reply = BedrockProvider("global.anthropic.claude-test", client).ask(
+        "the rules", "the email", RECORD_CLAIM
+    )
+
+    assert reply.tool_input == ANSWER
+    assert reply.model == "global.anthropic.claude-test"
+    assert cost_usd(reply.model, 10, 10) is None
+    assert sent[0].url.host == "bedrock-runtime.us-east-1.amazonaws.com"
+    assert json.loads(sent[0].content)["tools"][0]["strict"] is True
