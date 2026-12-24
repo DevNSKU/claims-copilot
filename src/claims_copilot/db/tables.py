@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     CHAR,
     BigInteger,
@@ -123,6 +124,7 @@ class PolicyClauseRow(Base):
         Computed("to_tsvector('english', heading || ' ' || text)", persisted=True),
         deferred=True,
     )
+    embedding: Mapped[list[float] | None] = mapped_column(VECTOR(384), deferred=True)
 
 
 class ClaimRow(Base):

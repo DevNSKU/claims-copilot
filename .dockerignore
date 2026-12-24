@@ -6,4 +6,5 @@
 !alembic.ini
 !migrations
 !src
+!scripts/download_model.py
 **/__pycache__

@@ -11,6 +11,7 @@ from pathlib import Path
 from claims_copilot.config import Settings
 from claims_copilot.db.session import make_engine, make_session_factory
 from claims_copilot.domain.policies import Clause
+from claims_copilot.rag.embed import load_embedder
 from claims_copilot.rag.search import PostgresClauseSearch
 
 QUESTIONS = Path(__file__).parents[1] / "data" / "eval" / "questions.json"
@@ -70,11 +71,17 @@ def report(name: str, questions: list[Question], search: Search) -> str:
 
 
 def main() -> None:
-    engine = make_engine(Settings().database_url)
-    search = PostgresClauseSearch(make_session_factory(engine))
+    settings = Settings()
+    engine = make_engine(settings.database_url)
+    sessions = make_session_factory(engine)
+    words = PostgresClauseSearch(sessions)
     print("| Search | dev recall@5 | dev MRR | test recall@5 | test MRR |")
     print("|---|---|---|---|---|")
-    print(report("Words", load_questions(), lambda q: search.search(FORM, q, TOP)))
+    print(report("Words", load_questions(), lambda q: words.search(FORM, q, TOP)))
+    embedder = load_embedder(settings.search_model)
+    if embedder is not None:
+        both = PostgresClauseSearch(sessions, embedder)
+        print(report("Words and meaning", load_questions(), lambda q: both.search(FORM, q, TOP)))
     engine.dispose()
 
 

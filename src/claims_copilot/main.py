@@ -14,6 +14,7 @@ from claims_copilot.db.session import make_engine, make_session_factory
 from claims_copilot.db.users import PostgresUserStore
 from claims_copilot.llm.choose import choose_provider
 from claims_copilot.logs import log_request, set_up_logs
+from claims_copilot.rag.embed import load_embedder
 from claims_copilot.rag.search import PostgresClauseSearch
 from claims_copilot.web import pages
 
@@ -29,7 +30,7 @@ def create_app() -> FastAPI:
     sessions = make_session_factory(engine)
     app.state.claim_repository = PostgresClaimRepository(sessions)
     app.state.policy_repository = PostgresPolicyRepository(sessions)
-    app.state.clause_search = PostgresClauseSearch(sessions)
+    app.state.clause_search = PostgresClauseSearch(sessions, load_embedder(settings.search_model))
     app.state.assessments = AssessmentStore(sessions)
     app.state.user_store = PostgresUserStore(sessions)
     app.state.llm_provider = choose_provider(settings)

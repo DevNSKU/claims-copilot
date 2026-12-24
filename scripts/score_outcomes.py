@@ -22,6 +22,7 @@ from claims_copilot.llm.base import LLMError, LLMProvider
 from claims_copilot.llm.claude import ClaudeProvider
 from claims_copilot.llm.demo import DemoProvider
 from claims_copilot.llm.record import cost_usd
+from claims_copilot.rag.embed import load_embedder
 from claims_copilot.rag.search import ClauseSearch, PostgresClauseSearch
 
 CASES = Path(__file__).parents[1] / "data" / "eval" / "outcomes.json"
@@ -103,7 +104,9 @@ def main() -> None:
     options = parser.parse_args()
     settings = Settings()
     engine = make_engine(settings.database_url)
-    search = PostgresClauseSearch(make_session_factory(engine))
+    search = PostgresClauseSearch(
+        make_session_factory(engine), load_embedder(settings.search_model)
+    )
     try:
         provider: LLMProvider = DemoProvider()
         name = "demo rules, not AI"

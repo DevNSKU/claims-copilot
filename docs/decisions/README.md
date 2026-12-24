@@ -22,9 +22,11 @@ A quote counts only if its words are in the clause it names. An approval needs a
 
 Search picks the coverage clauses and conditions, but the AI gets every exclusion, because a missed exclusion can lead to a wrong approval. This works because a policy form has few exclusions.
 
-## 6. Word search first
+## 6. Search by words and by meaning
 
-Clauses are found with PostgreSQL full-text search. It finds the right clause among the first five for 75% of 40 test questions. The misses are mostly synonyms, such as "truck" for "vehicle". Search by meaning is the next step; it needs an embedding model.
+Word search misses synonyms, such as "truck" for "vehicle". A small free model on the same computer (BAAI/bge-small-en-v1.5, MIT licence) turns each clause into a vector, and pgvector finds the clauses closest to the question. The two ranked lists are joined by place. The right clause is in the first five for 39 of 40 test questions, against 30 with words only.
+
+The cost is 134 MB in the Docker image. If the model is missing, search uses words only. There is no vector index, because comparing 32 clauses one by one is fast.
 
 ## 7. Background work inside the API process
 

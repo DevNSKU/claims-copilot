@@ -33,6 +33,7 @@ from claims_copilot.domain.models import (
 from claims_copilot.domain.policies import Policy, PolicyForm
 from claims_copilot.llm.demo import DemoProvider
 from claims_copilot.rag.chunking import split_form
+from claims_copilot.rag.embed import Embedder, load_embedder
 from claims_copilot.rag.search import PostgresClauseSearch
 
 SEED_LOCK = 20261223
@@ -177,11 +178,13 @@ def demo_policies() -> list[Policy]:
     ]
 
 
-def add_policies(sessions: sessionmaker[Session]) -> None:
+def add_policies(sessions: sessionmaker[Session], embedder: Embedder | None = None) -> None:
     PostgresPolicyRepository(sessions).add_missing(DEMO_FORM, demo_policies())
     wording = files("claims_copilot").joinpath("policy_wording", f"{DEMO_FORM.code}.md")
     clauses = split_form(wording.read_text(encoding="utf-8"))
-    PostgresClauseSearch(sessions).add_form(DEMO_FORM.code, clauses)
+    search = PostgresClauseSearch(sessions, embedder)
+    search.add_form(DEMO_FORM.code, clauses)
+    search.add_embeddings()
 
 
 def add_users(sessions: sessionmaker[Session]) -> UUID:
@@ -194,19 +197,19 @@ def add_users(sessions: sessionmaker[Session]) -> UUID:
     return adjuster_id
 
 
-def seed(engine: Engine) -> int:
+def seed(engine: Engine, embedder: Embedder | None = None) -> int:
     """Add what is missing in one transaction and return how many claims were added."""
     added = 0
     with engine.begin() as connection:
         connection.execute(select(func.pg_advisory_xact_lock(SEED_LOCK)))
         sessions = sessionmaker(connection, join_transaction_mode="create_savepoint")
-        add_policies(sessions)
+        add_policies(sessions, embedder)
         repository = PostgresClaimRepository(sessions)
         adjuster_id = add_users(sessions)
         assessor = Assessor(
             repository,
             PostgresPolicyRepository(sessions),
-            PostgresClauseSearch(sessions),
+            PostgresClauseSearch(sessions, embedder),
             AssessmentStore(sessions),
             DemoProvider(),
         )
@@ -228,9 +231,10 @@ def seed(engine: Engine) -> int:
 
 
 def main() -> None:
-    engine = make_engine(Settings().database_url)
+    settings = Settings()
+    engine = make_engine(settings.database_url)
     try:
-        added = seed(engine)
+        added = seed(engine, load_embedder(settings.search_model))
     finally:
         engine.dispose()
     print(f"Demo claims added: {added}. Already there: {len(demo_claims()) - added}.")

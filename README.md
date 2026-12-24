@@ -63,11 +63,14 @@ Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Docker.
 ```bash
 uv sync
 uv run pre-commit install
+uv run python scripts/download_model.py
 docker compose up -d --wait db
 uv run alembic upgrade head
 uv run python -m claims_copilot.seed
 uv run fastapi dev src/claims_copilot/main.py
 ```
+
+The model (134 MB, free, from Hugging Face) lets the policy search understand meaning. It runs on your computer and sends no text anywhere.
 
 This serves the API at http://localhost:8000/docs and reloads on every change. The seed command adds the demo claims; running it again keeps existing claims as they are. PostgreSQL listens on port 5433. The password in `docker-compose.yml` is for local development only; set `DATABASE_URL` to use another database.
 
@@ -83,7 +86,7 @@ uv run ruff check && uv run ruff format --check && uv run mypy src tests scripts
 
 | What | Score | Command |
 |---|---|---|
-| Right clause in the first five search results | 75% of 40 questions | `uv run python scripts/score_search.py` |
+| Right clause in the first five search results | 98% of 40 questions (75% with words only) | `uv run python scripts/score_search.py` |
 | Right outcome, demo rules | 66% of 32 claims | `uv run python scripts/score_outcomes.py` |
 | Payments made by 30 trick letters | 0 | `uv run pytest tests/integration/test_attacks.py` |
 | Claude | not measured yet | paid, see below |
@@ -105,7 +108,6 @@ CLAIMS_API_KEY=demo-viewer-key uv run --extra mcp python -m claims_copilot.mcp_s
 ## Limits
 
 - One demo policy form, written for this project. No public flood form is included yet.
-- Search finds words, not meanings, so it misses some synonyms.
 - Letters only: no photos and no scanned pages.
 - Payments are records in the database. Nothing is sent to a bank.
 - Saved idempotency keys are not deleted yet.
