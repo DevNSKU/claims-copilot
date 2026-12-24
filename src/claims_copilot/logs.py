@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -12,6 +13,10 @@ from fastapi import Request, Response
 
 request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 logger = logging.getLogger("claims_copilot.requests")
+
+
+def path_without_policy_number(path: str) -> str:
+    return re.sub(r"(/policies/)[^/]+", r"\1{policy_number}", path)
 
 
 class JsonFormatter(logging.Formatter):
@@ -48,7 +53,7 @@ async def log_request(
         response.headers["X-Request-ID"] = request_id.get() or ""
         details = {
             "method": request.method,
-            "path": request.url.path,
+            "path": path_without_policy_number(request.url.path),
             "status": response.status_code,
             "duration_ms": round((perf_counter() - started) * 1000),
         }
