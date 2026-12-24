@@ -84,7 +84,7 @@ class BrokenProvider:
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     app = signed_in_app()
-    app.state.engine = make_engine("postgresql+psycopg://claims:claims@127.0.0.1:1/claims")
+    app.state.engine = make_engine("postgresql+psycopg://claims@127.0.0.1:1/claims")
     app.dependency_overrides[get_claim_repository] = BrokenRepository
     app.dependency_overrides[get_llm_provider] = BrokenProvider
     app.dependency_overrides[get_claims] = BrokenDesk

@@ -38,7 +38,7 @@ def test_database_url() -> str:
     except OperationalError:
         if os.environ.get("CI"):
             raise
-        pytest.skip("PostgreSQL is not running; start it with: docker compose up -d --wait db")
+        pytest.skip("Cannot use PostgreSQL; check that it is running and .env has its password")
     finally:
         admin.dispose()
 

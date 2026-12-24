@@ -6,7 +6,7 @@ from claims_copilot.main import create_app
 
 def test_health_is_503_when_the_database_is_down() -> None:
     app = create_app()
-    app.state.engine = make_engine("postgresql+psycopg://claims:claims@127.0.0.1:1/claims")
+    app.state.engine = make_engine("postgresql+psycopg://claims@127.0.0.1:1/claims")
 
     with TestClient(app) as client:
         response = client.get("/health")

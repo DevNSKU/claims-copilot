@@ -24,6 +24,9 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
+      - name: Make a database password
+        run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
+
       - name: Start the database with the demo policies
         run: docker compose up -d --build --wait db && docker compose run --rm seed
 
@@ -32,7 +35,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           COUNT: ${{ inputs.count }}
         run: |
-          uv sync --locked --dev
-          uv run python scripts/download_model.py
-          uv run python scripts/score_extraction.py --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"
-          uv run python scripts/score_outcomes.py --provider claude --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv sync --locked --no-build --dev
+          uv run --locked --no-build python scripts/download_model.py
+          uv run --locked --no-build python scripts/score_extraction.py --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run --locked --no-build python scripts/score_outcomes.py --provider claude --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"

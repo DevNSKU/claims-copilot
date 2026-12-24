@@ -18,7 +18,13 @@ The reasons behind the design are in [docs/decisions](docs/decisions/README.md).
 
 ## Run it
 
-Requires Docker.
+Requires Docker. First make a password for your local database. Do this once: the database keeps the first password it gets, and Git ignores the `.env` file.
+
+```bash
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
+```
+
+Then start the app:
 
 ```bash
 docker compose up -d --build --wait
@@ -58,10 +64,10 @@ Stop it with `docker compose down`. Claims are kept in a Docker volume.
 
 ## Development
 
-Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Docker.
+Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Docker. Make the `.env` file as described under [Run it](#run-it).
 
 ```bash
-uv sync
+uv sync --locked --no-build
 uv run pre-commit install
 uv run python scripts/download_model.py
 docker compose up -d --wait db
@@ -72,7 +78,7 @@ uv run fastapi dev src/claims_copilot/main.py
 
 The model (134 MB, free, from Hugging Face) lets the policy search understand meaning. It runs on your computer and sends no text anywhere.
 
-This serves the API at http://localhost:8000/docs and reloads on every change. The seed command adds the demo claims; running it again keeps existing claims as they are. PostgreSQL listens on port 5433. The password in `docker-compose.yml` is for local development only; set `DATABASE_URL` to use another database.
+This serves the API at http://localhost:8000/docs and reloads on every change. The seed command adds the demo claims; running it again keeps existing claims as they are. PostgreSQL listens on port 5433. Set `DATABASE_URL` to use another database.
 
 Run the checks:
 
@@ -95,7 +101,7 @@ The demo score is a floor for fixed rules, not a measure of an AI. Seven of the 
 
 `uv run python scripts/score_extraction.py --count 3` lets Claude read some of these emails and marks its answers. It uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). `scripts/score_outcomes.py --provider claude --count 3` does the same for outcomes. The tests never call the real API.
 
-Integration tests use a separate `claims_test` database and are skipped when PostgreSQL is not running.
+Integration tests use a separate `claims_test` database and are skipped when PostgreSQL cannot be used.
 
 ## Use it from an AI assistant
 

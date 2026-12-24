@@ -17,12 +17,15 @@ jobs:
     name: lint, types, tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+      POSTGRES_PASSWORD: ${{ github.run_id }}
     services:
       db:
         image: pgvector/pgvector:1.0.0-pg17
         env:
           POSTGRES_USER: claims
-          POSTGRES_PASSWORD: claims
+          POSTGRES_PASSWORD: ${{ github.run_id }}
           POSTGRES_DB: claims
         ports:
           - 5433:5432
@@ -35,6 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # SonarQube needs the history to tell new code from old
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -42,22 +46,28 @@ jobs:
           enable-cache: true
 
       - name: Install the project
-        run: uv sync --locked --dev
+        run: uv sync --locked --no-build --dev
 
       - name: Ruff lint
-        run: uv run ruff check
+        run: uv run --locked --no-build ruff check
 
       - name: Ruff format
-        run: uv run ruff format --check
+        run: uv run --locked --no-build ruff format --check
 
       - name: Mypy
-        run: uv run mypy src tests scripts
+        run: uv run --locked --no-build mypy src tests scripts
 
       - name: Download the search model
-        run: uv run python scripts/download_model.py
+        run: uv run --locked --no-build python scripts/download_model.py
 
       - name: Pytest
-        run: uv run pytest
+        run: uv run --locked --no-build pytest --cov --cov-report=xml --cov-report=term
+
+      - name: SonarQube
+        if: env.HAS_SONAR_TOKEN == 'true'
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   docker:
     name: docker compose
@@ -67,6 +77,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Make a database password
+        run: echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
 
       - name: Start the app and database
         run: docker compose up -d --build --wait
