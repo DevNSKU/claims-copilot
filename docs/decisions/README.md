@@ -1,0 +1,37 @@
+# Decisions
+
+Each entry says what was chosen, why, and what it costs.
+
+## 1. A person decides, and the code enforces it
+
+A payment is written only inside the function that saves an approval by an adjuster. The AI has no tool or endpoint that reaches it. The cost is that no claim is ever paid automatically, even an easy one.
+
+## 2. Fixed steps instead of an agent that chooses its own
+
+The steps are always the same: read, check the policy, find clauses, suggest. The code runs them in order and asks the AI only two questions: what does the letter say, and does the policy cover it. This is easier to test, cheaper, and gives a trick in a letter nothing to steer. The cost is less freedom for unusual claims, which go to a person.
+
+## 3. The AI never works out money
+
+The limit, the deductible and the split are calculated with exact decimals in code. The AI only says if the loss is covered.
+
+## 4. Every quote is checked
+
+A quote counts only if its words are in the clause it names. An approval needs a quote from a coverage clause. If the second try fails too, the suggestion becomes "needs information".
+
+## 5. All exclusions are always sent
+
+Search picks the coverage clauses and conditions, but the AI gets every exclusion, because a missed exclusion can lead to a wrong approval. This works because a policy form has few exclusions.
+
+## 6. Search by words and by meaning
+
+Word search misses synonyms, such as "truck" for "vehicle". A small free model on the same computer (BAAI/bge-small-en-v1.5, MIT licence) turns each clause into a vector, and pgvector finds the clauses closest to the question. The two ranked lists are joined by place. The right clause is in the first five for 39 of 40 test questions, against 30 with words only.
+
+The cost is 134 MB in the Docker image. If the model is missing, search uses words only. There is no vector index, because comparing 32 clauses one by one is fast.
+
+## 7. Background work inside the API process
+
+An assessment runs as a background task of the API, with its state in the database. There is no queue to operate. If the process stops, the assessment is lost and can be started again after ten minutes.
+
+## 8. API keys instead of passwords
+
+Keys are long and random, and only their hash is stored. The web pages keep the key in a cookie that scripts cannot read. Single sign-on would be needed for real use.

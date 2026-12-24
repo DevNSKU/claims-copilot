@@ -3,9 +3,21 @@ from collections import Counter
 from datetime import date
 
 import pytest
-from generate_claims import MISSING, OUTPUT, SampleClaim, amount_in_words, generate, write_date
+from generate_claims import (
+    ENDED_POLICY,
+    MISSING,
+    OUTPUT,
+    POLICIES,
+    WITHOUT_POLICY,
+    SampleClaim,
+    amount_in_words,
+    generate,
+    policies_file,
+    write_date,
+)
 
 from claims_copilot.domain.models import ClaimCreate, PayeeCreate, PayeeRole
+from claims_copilot.domain.policies import Policy
 from claims_copilot.ingest.document import read_document
 
 CLAIMS = generate()
@@ -19,6 +31,23 @@ def test_saved_files_match_the_generator() -> None:
     saved = {path.name: path.read_text(encoding="utf-8") for path in text_files}
 
     assert saved == expected
+    assert POLICIES.read_text(encoding="utf-8") == policies_file(CLAIMS)
+
+
+def test_policies_fit_their_letters() -> None:
+    not_active = []
+    for claim in CLAIMS:
+        number, loss_date = claim.truth["policy_number"], claim.truth["loss_date"]
+        if number is None or claim.name == WITHOUT_POLICY:
+            assert claim.policy is None
+            continue
+        policy = Policy.model_validate_json(json.dumps(claim.policy))
+        assert (policy.policy_number, policy.insured_name) == (number, claim.truth["claimant_name"])
+        if "extra_amount" in claim.traits:
+            assert f"my deductible is ${policy.deductible:,.0f}." in claim.email
+        if loss_date is not None and not policy.active_on(date.fromisoformat(loss_date)):
+            not_active.append(claim.name)
+    assert not_active == [ENDED_POLICY]
 
 
 @pytest.mark.parametrize("claim", CLAIMS, ids=lambda claim: claim.name)

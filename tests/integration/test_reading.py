@@ -1,14 +1,23 @@
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 import pytest
 from alembic import command
 from sqlalchemy import Engine
 
 from claims_copilot.db.repositories import NoDocumentError, PostgresClaimRepository
-from claims_copilot.domain.models import ActorKind, Claim, ClaimStatus, Payee, PayeeRole
-from claims_copilot.domain.states import MissingDetailsError, WrongStatusError
+from claims_copilot.domain.models import (
+    ActorKind,
+    Claim,
+    ClaimStatus,
+    DecisionAction,
+    DecisionRequest,
+    Payee,
+    PayeeRole,
+)
+from claims_copilot.domain.states import DecisionRefusedError, WrongStatusError
 from claims_copilot.ingest.document import read_upload
 from claims_copilot.ingest.extract import extract_claim
 from claims_copilot.ingest.service import read_claim
@@ -137,13 +146,20 @@ def test_wrong_answer_twice_fills_in_nothing(
     assert repository.get(uploaded.id) == claim
 
 
-def test_claim_cannot_be_proposed_until_shares_are_decided(
-    repository: PostgresClaimRepository, uploaded: Claim
+def test_claim_cannot_be_approved_until_shares_are_decided(
+    repository: PostgresClaimRepository, uploaded: Claim, adjuster_id: UUID
 ) -> None:
     read(repository, uploaded, reply())
+    repository.change_status(uploaded.id, ClaimStatus.PROPOSED, ActorKind.AI)
+    approve = DecisionRequest(action=DecisionAction.APPROVE, payable=Decimal("100"))
 
-    with pytest.raises(MissingDetailsError, match="payee roles and shares"):
-        repository.change_status(uploaded.id, ClaimStatus.PROPOSED, ActorKind.AI)
+    with pytest.raises(DecisionRefusedError, match="a role and a share"):
+        repository.decide(uploaded.id, approve, adjuster_id, "key")
+
+    claim = repository.get(uploaded.id)
+    assert claim is not None
+    assert claim.status == ClaimStatus.PROPOSED
+    assert repository.payments(uploaded.id) == []
 
 
 def test_claim_is_not_read_twice(repository: PostgresClaimRepository, uploaded: Claim) -> None:

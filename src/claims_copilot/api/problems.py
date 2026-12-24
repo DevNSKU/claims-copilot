@@ -10,9 +10,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from claims_copilot.db.repositories import NoDocumentError
+from claims_copilot.db.repositories import NoDocumentError, VersionMismatchError
+from claims_copilot.domain.assessments import AssessmentRunningError
 from claims_copilot.domain.idempotency import IdempotencyKeyReusedError
-from claims_copilot.domain.states import WrongStatusError
+from claims_copilot.domain.states import (
+    DecisionRefusedError,
+    InvalidTransitionError,
+    StaleProposalError,
+    WrongStatusError,
+)
 from claims_copilot.ingest.document import MAX_BYTES, DocumentError, DocumentProblem
 from claims_copilot.llm.base import LLMError
 
@@ -87,7 +93,9 @@ async def handle_http_error(request: Request, exc: Exception) -> JSONResponse:
     if exc.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
         return request_too_large(request)
     code = HTTPStatus(exc.status_code).name.lower()
-    return problem(request, exc.status_code, code, str(exc.detail))
+    response = problem(request, exc.status_code, code, str(exc.detail))
+    response.headers.update(exc.headers or {})
+    return response
 
 
 async def handle_validation_error(request: Request, exc: Exception) -> JSONResponse:
@@ -113,6 +121,22 @@ async def handle_document_error(request: Request, exc: Exception) -> JSONRespons
 
 async def handle_wrong_status(request: Request, exc: Exception) -> JSONResponse:
     return problem(request, HTTPStatus.CONFLICT, "wrong_status", str(exc))
+
+
+async def handle_stale_proposal(request: Request, exc: Exception) -> JSONResponse:
+    return problem(request, HTTPStatus.CONFLICT, "stale_proposal", str(exc))
+
+
+async def handle_running(request: Request, exc: Exception) -> JSONResponse:
+    return problem(request, HTTPStatus.CONFLICT, "already_running", str(exc))
+
+
+async def handle_version_mismatch(request: Request, exc: Exception) -> JSONResponse:
+    return problem(request, HTTPStatus.PRECONDITION_FAILED, "version_mismatch", str(exc))
+
+
+async def handle_refused_decision(request: Request, exc: Exception) -> JSONResponse:
+    return problem(request, HTTPStatus.UNPROCESSABLE_ENTITY, "decision_refused", str(exc))
 
 
 async def handle_no_document(request: Request, exc: Exception) -> JSONResponse:
@@ -148,6 +172,11 @@ def add_problem_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(DocumentError, handle_document_error)
     app.add_exception_handler(WrongStatusError, handle_wrong_status)
+    app.add_exception_handler(InvalidTransitionError, handle_wrong_status)
+    app.add_exception_handler(StaleProposalError, handle_stale_proposal)
+    app.add_exception_handler(AssessmentRunningError, handle_running)
+    app.add_exception_handler(VersionMismatchError, handle_version_mismatch)
+    app.add_exception_handler(DecisionRefusedError, handle_refused_decision)
     app.add_exception_handler(NoDocumentError, handle_no_document)
     app.add_exception_handler(IdempotencyKeyReusedError, handle_key_reused)
     app.add_exception_handler(LLMError, handle_llm_error)

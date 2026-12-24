@@ -8,14 +8,15 @@ from fastapi.testclient import TestClient
 
 from claims_copilot.api.claims import get_claim_repository
 from claims_copilot.db.repositories import InMemoryClaimRepository
-from claims_copilot.main import create_app
+
+from .app import signed_in_app
 
 CLAIMS_URL = "/api/v1/claims"
 
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    app = create_app()
+    app = signed_in_app()
     repository = InMemoryClaimRepository()
     app.dependency_overrides[get_claim_repository] = lambda: repository
     with TestClient(app) as test_client:

@@ -1,0 +1,38 @@
+name: Score Claude (paid)
+
+# Starts only by hand, because every run costs money. Needs the secret ANTHROPIC_API_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: How many claims to score
+        type: number
+        default: 3
+
+permissions:
+  contents: read
+
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Start the database with the demo policies
+        run: docker compose up -d --build --wait db && docker compose run --rm seed
+
+      - name: Score
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          COUNT: ${{ inputs.count }}
+        run: |
+          uv sync --locked --dev
+          uv run python scripts/download_model.py
+          uv run python scripts/score_extraction.py --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run python scripts/score_outcomes.py --provider claude --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"

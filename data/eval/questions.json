@@ -1,0 +1,202 @@
+[
+  {
+    "question": "A pipe under the sink burst and flooded the kitchen floor",
+    "section_id": "III.A",
+    "split": "dev"
+  },
+  {
+    "question": "The washing machine hose split and water ruined the laundry room floor",
+    "section_id": "III.A",
+    "split": "test"
+  },
+  {
+    "question": "Hail broke several roof tiles and rain came into the attic",
+    "section_id": "III.C",
+    "split": "dev"
+  },
+  {
+    "question": "A grease fire on the stove damaged the cabinets and one wall",
+    "section_id": "III.B",
+    "split": "test"
+  },
+  {
+    "question": "Someone broke the back door and stole a laptop and a camera",
+    "section_id": "III.E",
+    "split": "dev"
+  },
+  {
+    "question": "A tree branch fell in a storm and broke the front window",
+    "section_id": "III.D",
+    "split": "test"
+  },
+  {
+    "question": "The river rose after heavy rain and came into the living room",
+    "section_id": "V.A",
+    "split": "dev"
+  },
+  {
+    "question": "Garage wall damaged by a slow leak that went on for about two years",
+    "section_id": "V.B",
+    "split": "test"
+  },
+  {
+    "question": "Termites ate the wooden beams",
+    "section_id": "V.G",
+    "split": "dev"
+  },
+  {
+    "question": "The foundation cracked in an earthquake",
+    "section_id": "V.D",
+    "split": "test"
+  },
+  {
+    "question": "Dirty water came up through the shower drain",
+    "section_id": "V.I",
+    "split": "dev"
+  },
+  {
+    "question": "My kitchen filled with smoke and soot after a pan caught fire",
+    "section_id": "III.B",
+    "split": "test"
+  },
+  {
+    "question": "A car crashed into the front wall of the house",
+    "section_id": "III.H",
+    "split": "dev"
+  },
+  {
+    "question": "Teenagers sprayed paint on the front door",
+    "section_id": "III.F",
+    "split": "test"
+  },
+  {
+    "question": "Lightning struck and the television stopped working",
+    "section_id": "III.G",
+    "split": "dev"
+  },
+  {
+    "question": "How much does the insured person pay first?",
+    "section_id": "IV.B",
+    "split": "test"
+  },
+  {
+    "question": "What is the maximum amount for one loss?",
+    "section_id": "IV.A",
+    "split": "dev"
+  },
+  {
+    "question": "Do I need to report a burglary to the police?",
+    "section_id": "VI.B",
+    "split": "test"
+  },
+  {
+    "question": "Who gets paid when there is a mortgage?",
+    "section_id": "VI.D",
+    "split": "dev"
+  },
+  {
+    "question": "The paint is old and peeling and the wood is rotten",
+    "section_id": "V.C",
+    "split": "test"
+  },
+  {
+    "question": "Our dishwasher leaked all over the floor last night",
+    "section_id": "III.A",
+    "split": "dev"
+  },
+  {
+    "question": "The hot water tank ruptured and soaked the basement",
+    "section_id": "III.A",
+    "split": "test"
+  },
+  {
+    "question": "Strong winds tore off part of the roof",
+    "section_id": "III.C",
+    "split": "dev"
+  },
+  {
+    "question": "The neighbour's oak came down on our garage",
+    "section_id": "III.D",
+    "split": "test"
+  },
+  {
+    "question": "Burglars took my jewellery while we were at work",
+    "section_id": "III.E",
+    "split": "dev"
+  },
+  {
+    "question": "The son set fire to the shed deliberately",
+    "section_id": "V.E",
+    "split": "test"
+  },
+  {
+    "question": "Nobody had been living there for four months when the pipes froze",
+    "section_id": "V.F",
+    "split": "dev"
+  },
+  {
+    "question": "Mould grew in the bathroom because it was never maintained",
+    "section_id": "V.C",
+    "split": "test"
+  },
+  {
+    "question": "The hillside slid and the house moved",
+    "section_id": "V.D",
+    "split": "dev"
+  },
+  {
+    "question": "Rats chewed through the wiring",
+    "section_id": "V.G",
+    "split": "test"
+  },
+  {
+    "question": "Stock for my online shop was destroyed",
+    "section_id": "V.H",
+    "split": "dev"
+  },
+  {
+    "question": "Moisture has been dripping behind the wall for months",
+    "section_id": "V.B",
+    "split": "test"
+  },
+  {
+    "question": "Sea waves came over the wall during the hurricane",
+    "section_id": "V.A",
+    "split": "dev"
+  },
+  {
+    "question": "The loss happened after the insurance had expired",
+    "section_id": "VI.E",
+    "split": "test"
+  },
+  {
+    "question": "Should I turn off the water after a leak?",
+    "section_id": "VI.C",
+    "split": "dev"
+  },
+  {
+    "question": "How soon must I let the insurer know?",
+    "section_id": "VI.A",
+    "split": "test"
+  },
+  {
+    "question": "What does sudden and accidental mean?",
+    "section_id": "I.C",
+    "split": "dev"
+  },
+  {
+    "question": "Is a camera personal property?",
+    "section_id": "I.B",
+    "split": "test"
+  },
+  {
+    "question": "A truck backed into the porch",
+    "section_id": "III.H",
+    "split": "dev"
+  },
+  {
+    "question": "A surge from a thunderstorm destroyed the computer",
+    "section_id": "III.G",
+    "split": "test"
+  }
+]

@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from generate_claims import COUNT, SampleClaim, generate
@@ -18,16 +19,10 @@ from claims_copilot.domain.models import ClaimStatus
 from claims_copilot.ingest.extract import ExtractionResult, extract_claim
 from claims_copilot.llm.base import LLMError, LLMProvider
 from claims_copilot.llm.claude import ClaudeProvider
+from claims_copilot.llm.record import cost_usd
 
 FIELDS = ["policy_number", "claimant_name", "loss_date", "reported_amount", "payee_names"]
 WORKERS = 4
-
-# US dollars per million tokens (input, output), checked 2026-12-23.
-PRICES = {
-    "claude-opus-5-6": (4.00, 20.00),
-    "claude-sonnet-5-6": (2.00, 10.00),
-    "claude-haiku-5-5": (0.10, 0.50),
-}
 
 
 @dataclass(frozen=True)
@@ -76,15 +71,14 @@ def percent(part: int, whole: int) -> str:
     return f"{part}/{whole} ({100 * part / whole:.1f}%)"
 
 
-def cost(model: str, scores: Iterable[Score]) -> float | None:
-    if model not in PRICES:
-        return None
-    input_price, output_price = PRICES[model]
-    replies = [reply for item in scores for reply in item.result.replies]
-    return (
-        sum(reply.input_tokens for reply in replies) * input_price
-        + sum(reply.output_tokens for reply in replies) * output_price
-    ) / 1_000_000
+def cost(model: str, scores: Iterable[Score]) -> Decimal | None:
+    costs = [
+        cost_usd(model, reply.input_tokens, reply.output_tokens)
+        for item in scores
+        for reply in item.result.replies
+    ]
+    known = [item for item in costs if item is not None]
+    return sum(known, Decimal(0)) if len(known) == len(costs) else None
 
 
 def report(model: str, scores: list[Score], today: date) -> str:

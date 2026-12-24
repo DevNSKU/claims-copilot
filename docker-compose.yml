@@ -41,6 +41,10 @@ services:
       <<: *app-environment
       LLM_PROVIDER: ${LLM_PROVIDER:-demo}
       ANTHROPIC_API_KEY:
+      AWS_REGION:
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+      AWS_SESSION_TOKEN:
     ports:
       - "127.0.0.1:${API_PORT:-8011}:8000"
     depends_on:

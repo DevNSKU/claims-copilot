@@ -70,7 +70,7 @@ class ExtractionResult:
 
 def extract_claim(document: str, provider: LLMProvider, today: date) -> ExtractionResult:
     """Ask the AI once, and once more with the problems listed if its answer fails a check."""
-    prompt = f"<document>\n{document}\n</document>"
+    prompt = wrap(document)
     extraction, problems = None, ["no answer"]
     replies = []
     for _ in range(MAX_ATTEMPTS):
@@ -84,10 +84,16 @@ def extract_claim(document: str, provider: LLMProvider, today: date) -> Extracti
     return ExtractionResult(extraction, missing, problems, replies)
 
 
+def wrap(document: str) -> str:
+    """Mark the document as data. It cannot close the mark itself."""
+    safe = re.sub(r"</(?=\s*document)", "< /", document, flags=re.IGNORECASE)
+    return f"<document>\n{safe}\n</document>"
+
+
 def retry_prompt(document: str, problems: list[str]) -> str:
     listed = "\n".join(f"- {problem}" for problem in problems)
     return (
-        f"<document>\n{document}\n</document>\n\n"
+        f"{wrap(document)}\n\n"
         f"Your previous answer had these problems:\n{listed}\n\n"
         "Read the document again and call record_claim with a corrected answer. "
         "Use null for anything the document does not say."

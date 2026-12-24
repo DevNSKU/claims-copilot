@@ -19,9 +19,17 @@ Use `code` in programs. `detail` is written for people and can change.
 
 **Status 400.** The request body could not be read, for example because it is not valid UTF-8. Send JSON encoded as UTF-8.
 
+## unauthorized
+
+**Status 401.** The request has no valid API key. Send `Authorization: Bearer <key>`.
+
+## forbidden
+
+**Status 403.** Your key is valid, but its user may only read. An adjuster has to do this.
+
 ## not_found
 
-**Status 404.** The claim or the address does not exist, or the claim has no document to download. Check the claim ID and the path.
+**Status 404.** The claim, the policy or the address does not exist, or the claim has no document to download. Check the claim ID or policy number and the path.
 
 ## method_not_allowed
 
@@ -29,11 +37,23 @@ Use `code` in programs. `detail` is written for people and can change.
 
 ## wrong_status
 
-**Status 409.** The claim's status does not allow this. For example, a document can be read only while its claim is `RECEIVED`.
+**Status 409.** The claim's status does not allow this. For example, a document can be read only while its claim is `RECEIVED`, and only a `PROPOSED` claim can be decided.
 
 ## no_document
 
 **Status 409.** The claim was not started from a file, so there is nothing to read.
+
+## stale_proposal
+
+**Status 409.** The decision names a proposal that is not the latest one. Look at the latest proposal, then decide.
+
+## already_running
+
+**Status 409.** The assistant is already working on this claim. Wait until it finishes.
+
+## version_mismatch
+
+**Status 412.** Someone changed the claim after you opened it. Get the claim again and check it before you change it.
 
 ## request_too_large
 
@@ -62,6 +82,10 @@ Use `code` in programs. `detail` is written for people and can change.
 ## idempotency_key_reused
 
 **Status 422.** This `Idempotency-Key` was already used for a different request. Use a new key for a new claim, and the same key only to send the same request again.
+
+## decision_refused
+
+**Status 422.** The decision does not fit the claim, for example because the shares are not set, nothing is payable, or a reason is needed. `detail` says what to change.
 
 ## validation_error
 

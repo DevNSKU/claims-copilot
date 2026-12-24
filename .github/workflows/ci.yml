@@ -53,6 +53,9 @@ jobs:
       - name: Mypy
         run: uv run mypy src tests scripts
 
+      - name: Download the search model
+        run: uv run python scripts/download_model.py
+
       - name: Pytest
         run: uv run pytest
 
@@ -71,7 +74,7 @@ jobs:
       - name: Check health and demo claims
         run: |
           curl --fail --silent --show-error http://localhost:8011/health
-          curl --fail --silent --show-error http://localhost:8011/api/v1/claims | jq --exit-status '.total == 6'
+          curl --fail --silent --show-error --header "Authorization: Bearer demo-viewer-key" http://localhost:8011/api/v1/claims | jq --exit-status '.total == 6'
 
       - name: Show logs
         if: failure()

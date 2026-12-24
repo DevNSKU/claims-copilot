@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% set working = assessment and assessment.is_active %}
+{% block refresh %}{% if working %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block title %}{{ claim.claim_number }}{% endblock %}
+{% block content %}
+<p><a href="/claims">All claims</a></p>
+<h1>{{ claim.claim_number }} <span class="status {{ claim.status | lower }}">{{ claim.status | words }}</span></h1>
+
+{% if working %}
+<p class="note" role="status">The assistant is working: {{ (assessment.step or "waiting") | words }}. This page updates itself.</p>
+{% elif assessment and assessment.status == "failed" %}
+<p class="error" role="alert">{{ assessment.error }}</p>
+{% endif %}
+
+{% if claim.warnings or (proposal and proposal.warnings) %}
+<section class="card warnings" aria-labelledby="warnings">
+  <h2 id="warnings">Please check</h2>
+  <ul>
+    {% for item in claim.warnings %}<li>{{ warning_text[item.code] }} {{ item.claim_number or "" }}</li>{% endfor %}
+    {% if proposal %}{% for item in proposal.warnings %}<li>{{ item.message }}</li>{% endfor %}{% endif %}
+  </ul>
+</section>
+{% endif %}
+
+<div class="columns">
+<section class="card" aria-labelledby="details">
+  <h2 id="details">Claim details</h2>
+  <dl>
+    <dt>Claimant</dt><dd>{{ claim.claimant_name or "Missing" }}</dd>
+    <dt>Policy</dt><dd>{{ claim.policy_number or "Missing" }}</dd>
+    <dt>Loss date</dt><dd>{{ claim.loss_date or "Missing" }}</dd>
+    <dt>Amount claimed</dt><dd>{{ claim.reported_amount | money or "Missing" }}</dd>
+    <dt>What happened</dt><dd>{{ claim.description or "Missing" }}</dd>
+    <dt>Payees</dt><dd>{{ claim.payees | map(attribute="name") | join(", ") or "Missing" }}</dd>
+    {% if claim.documents %}<dt>Document</dt><dd><a href="/claims/{{ claim.id }}/document">Download the original</a></dd>{% endif %}
+    {% if claim.extraction %}<dt>Read by</dt><dd>{{ claim.extraction.model or "unknown" }}</dd>{% endif %}
+  </dl>
+  {% if can_edit and not working and claim.status in ("RECEIVED", "EXTRACTED") %}
+  <form method="post" action="/claims/{{ claim.id }}/assess"><button>Assess this claim</button></form>
+  {% endif %}
+  {% if can_edit and not working %}
+  <details {% if claim.status == "NEEDS_INFO" %}open{% endif %}>
+    <summary>Correct the details</summary>
+    <form method="post" action="/claims/{{ claim.id }}/correct">
+      <input type="hidden" name="version" value="{{ claim.version }}">
+      <label for="claimant_name">Claimant</label>
+      <input id="claimant_name" name="claimant_name" value="{{ claim.claimant_name or '' }}">
+      <label for="policy_number">Policy number</label>
+      <input id="policy_number" name="policy_number" value="{{ claim.policy_number or '' }}" placeholder="POL-12345678">
+      <label for="loss_date">Loss date</label>
+      <input id="loss_date" name="loss_date" type="date" value="{{ claim.loss_date or '' }}">
+      <label for="reported_amount">Amount claimed, in dollars</label>
+      <input id="reported_amount" name="reported_amount" inputmode="decimal" value="{{ claim.reported_amount or '' }}">
+      <label for="description">What happened</label>
+      <textarea id="description" name="description" rows="3">{{ claim.description or '' }}</textarea>
+      <label for="payees">Payees, one on each line</label>
+      <textarea id="payees" name="payees" rows="3">{{ claim.payees | map(attribute="name") | join("\n") }}</textarea>
+      <label for="why">Why do you change this?</label>
+      <input id="why" name="reason" required>
+      <button class="plain">Save the correction</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card" aria-labelledby="proposal">
+  <h2 id="proposal">Proposal{% if proposal %} {{ proposal.version }}{% endif %}</h2>
+  {% if not proposal %}
+  <p>There is no current proposal.</p>
+  {% else %}
+  <p class="outcome">Suggested: <strong>{{ proposal.outcome | words }}</strong></p>
+  <p>{{ proposal.reason }}</p>
+  <table>
+    <tbody>
+      <tr><th scope="row">Loss</th><td class="number">{{ proposal.amounts.covered_loss | money }}</td></tr>
+      <tr><th scope="row">After the limit of {{ proposal.amounts.limit | money }}</th><td class="number">{{ proposal.amounts.after_limit | money }}</td></tr>
+      <tr><th scope="row">Minus the deductible</th><td class="number">{{ proposal.amounts.deductible | money }}</td></tr>
+      <tr class="total"><th scope="row">Payable, if approved</th><td class="number">{{ proposal.amounts.payable | money }}</td></tr>
+    </tbody>
+  </table>
+  {% if proposal.citations %}
+  <h3>From the policy</h3>
+  {% for item in proposal.citations %}
+  <blockquote><strong>{{ item.section_id }} {{ item.heading }}</strong><br>{{ item.quote }}</blockquote>
+  {% endfor %}
+  {% endif %}
+  <p class="small">Suggested by {{ proposal.model }}. A person must decide.</p>
+  {% endif %}
+</section>
+</div>
+
+{% if proposal and claim.status == "PROPOSED" and can_edit %}
+<section class="card" aria-labelledby="decide">
+  <h2 id="decide">Your decision</h2>
+  <form method="post" action="/claims/{{ claim.id }}/decide">
+    <input type="hidden" name="key" value="{{ key }}">
+    <input type="hidden" name="proposal_version" value="{{ proposal.version }}">
+    <div class="scroll">
+    <table>
+      <thead><tr><th>Payee</th><th>Role</th><th>Share %</th><th class="number">Amount</th></tr></thead>
+      <tbody>
+      {% for payee in proposal.split %}
+        <tr>
+          <td>{{ payee.name }}<input type="hidden" name="payee" value="{{ payee.name }}"></td>
+          <td><select name="role" aria-label="Role of {{ payee.name }}">
+            <option value="">Choose</option>
+            {% for role in roles %}<option value="{{ role }}" {% if payee.role == role %}selected{% endif %}>{{ role | words }}</option>{% endfor %}
+          </select></td>
+          <td><input name="share" inputmode="decimal" aria-label="Share of {{ payee.name }} in percent" value="{{ payee.share_percent or '' }}"></td>
+          <td class="number">{{ payee.amount | money or "Set the shares" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <label for="reason">Reason (needed to reject, to ask for information, or to go against the proposal)</label>
+    <textarea id="reason" name="reason" rows="2"></textarea>
+    <div class="actions">
+      <button name="action" value="approve">Approve and pay</button>
+      <button name="action" value="request_info" class="plain">Ask for information</button>
+      <button name="action" value="reject" class="danger">Reject</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if payments %}
+<section class="card" aria-labelledby="payments">
+  <h2 id="payments">Payments</h2>
+  <table>
+    <thead><tr><th>Payee</th><th class="number">Amount</th></tr></thead>
+    <tbody>{% for payment in payments %}<tr><td>{{ payment.payee_name }}</td><td class="number">{{ payment.amount | money }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="history">
+  <h2 id="history">History</h2>
+  <ol class="history">
+    {% for event in history %}
+    <li><time>{{ event.at | when }}</time> <strong>{{ event.action | words }}</strong> by {{ event.actor_name or event.actor_kind }}{% if event.after and event.after.status %}, now {{ event.after.status | words | lower }}{% endif %}{% if event.after and event.after.reason %}: {{ event.after.reason }}{% endif %}</li>
+    {% endfor %}
+  </ol>
+  <p class="small">AI cost for this claim: {% if cost is none %}not known{% else %}${{ "%.4f" | format(cost) }}{% endif %}</p>
+</section>
+{% endblock %}

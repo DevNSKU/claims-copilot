@@ -15,15 +15,23 @@ from fastapi import (
 )
 from pydantic import BaseModel
 
+from claims_copilot.api.auth import Adjuster, current_user
 from claims_copilot.api.problems import MAX_REQUEST_BYTES
-from claims_copilot.db.repositories import ClaimRepository
+from claims_copilot.db.assessments import AssessmentStore
+from claims_copilot.db.repositories import ClaimRepository, PostgresClaimRepository
 from claims_copilot.domain.idempotency import new_claim_hash
-from claims_copilot.domain.models import Claim, ClaimCreate, DocumentKind
+from claims_copilot.domain.models import Claim, ClaimCreate, ClaimStatus, DocumentKind
 from claims_copilot.ingest.document import MAX_BYTES, Upload, read_upload
 from claims_copilot.ingest.service import read_claim
 from claims_copilot.llm.base import LLMProvider
+from claims_copilot.llm.record import RecordingProvider
 
-router = APIRouter(prefix="/api/v1/claims", tags=["claims"], max_body_size=MAX_REQUEST_BYTES)
+router = APIRouter(
+    prefix="/api/v1/claims",
+    tags=["claims"],
+    max_body_size=MAX_REQUEST_BYTES,
+    dependencies=[Depends(current_user)],
+)
 
 FILE_TYPES = {
     DocumentKind.PDF: ("application/pdf", "pdf"),
@@ -39,6 +47,11 @@ def get_claim_repository(request: Request) -> ClaimRepository:
 def get_llm_provider(request: Request) -> LLMProvider:
     provider: LLMProvider = request.app.state.llm_provider
     return provider
+
+
+def get_call_log(request: Request) -> AssessmentStore:
+    log: AssessmentStore = request.app.state.assessments
+    return log
 
 
 Repository = Annotated[ClaimRepository, Depends(get_claim_repository)]
@@ -69,10 +82,12 @@ def create_claim(
     body: ClaimCreate,
     response: Response,
     repository: Repository,
+    adjuster: Adjuster,
     idempotency_key: IdempotencyKey = None,
 ) -> Claim:
     claim = Claim(**body.model_dump())
-    return save_new(claim, None, idempotency_key, new_claim_hash(body), response, repository)
+    request_hash = new_claim_hash(body)
+    return save_new(claim, None, idempotency_key, request_hash, response, repository, adjuster.id)
 
 
 @router.post(
@@ -82,12 +97,15 @@ def upload_claim(
     file: UploadFile,
     response: Response,
     repository: Repository,
+    adjuster: Adjuster,
     idempotency_key: IdempotencyKey = None,
 ) -> Claim:
     """Start a claim from a PDF or plain text file. Its details are filled in later."""
     upload = read_upload(file.filename, file.file.read(MAX_BYTES + 1))
     request_hash = new_claim_hash(upload.document)
-    return save_new(Claim(), upload, idempotency_key, request_hash, response, repository)
+    return save_new(
+        Claim(), upload, idempotency_key, request_hash, response, repository, adjuster.id
+    )
 
 
 def save_new(
@@ -97,11 +115,12 @@ def save_new(
     request_hash: str,
     response: Response,
     repository: ClaimRepository,
+    created_by: UUID,
 ) -> Claim:
     if key is None:
-        saved, is_new = repository.add(claim, upload), True
+        saved, is_new = repository.add(claim, upload, created_by), True
     else:
-        saved, is_new = repository.add_once(claim, upload, key, request_hash)
+        saved, is_new = repository.add_once(claim, upload, key, request_hash, created_by)
     if not is_new:
         response.status_code = status.HTTP_200_OK
     response.headers["Location"] = f"{router.prefix}/{saved.id}"
@@ -113,14 +132,31 @@ def list_claims(
     repository: Repository,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
+    claim_status: Annotated[ClaimStatus | None, Query(alias="status")] = None,
+    q: Annotated[
+        str | None, Query(max_length=50, description="Part of a claim or policy number.")
+    ] = None,
 ) -> ClaimPage:
-    items, total = repository.list(limit=limit, offset=offset)
+    items, total = repository.list(limit=limit, offset=offset, status=claim_status, q=q)
     return ClaimPage(items=items, total=total, limit=limit, offset=offset)
 
 
+class ClaimSummary(BaseModel):
+    by_status: dict[ClaimStatus, int]
+    approved_today: int
+
+
+@router.get("/summary", response_model=ClaimSummary)
+def summarise_claims(request: Request) -> ClaimSummary:
+    claims: PostgresClaimRepository = request.app.state.claim_repository
+    return ClaimSummary(by_status=claims.summary(), approved_today=claims.approved_today())
+
+
 @router.get("/{claim_id}", response_model=Claim)
-def get_claim(claim_id: UUID, repository: Repository) -> Claim:
-    return found(repository.get(claim_id), claim_id)
+def get_claim(claim_id: UUID, response: Response, repository: Repository) -> Claim:
+    claim = found(repository.get(claim_id), claim_id)
+    response.headers["ETag"] = f'"{claim.version}"'
+    return claim
 
 
 @router.get(
@@ -149,12 +185,19 @@ def download_document(claim_id: UUID, repository: Repository) -> Response:
 
 
 @router.post("/{claim_id}/extraction", response_model=Claim)
-def extract_details(claim_id: UUID, repository: Repository, provider: Provider) -> Claim:
+def extract_details(
+    claim_id: UUID,
+    repository: Repository,
+    provider: Provider,
+    calls: Annotated[AssessmentStore, Depends(get_call_log)],
+    adjuster: Adjuster,
+) -> Claim:
     """Read the claim's document and fill in its details.
 
     The demo reader is used unless LLM_PROVIDER is "claude", which uses the paid Claude API.
     """
-    return found(read_claim(claim_id, repository, provider, date.today()), claim_id)
+    recorded = RecordingProvider(provider, lambda call: calls.save_call(claim_id, call))
+    return found(read_claim(claim_id, repository, recorded, date.today()), claim_id)
 
 
 def found(claim: Claim | None, claim_id: UUID) -> Claim:

@@ -1,14 +1,18 @@
 """Claim storage: PostgreSQL for the app, in memory for fast API tests."""
 
 from collections.abc import Sequence
+from datetime import UTC, datetime, time
+from decimal import Decimal
 from typing import Any, Protocol
 from uuid import UUID
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import ColumnElement, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased, selectinload, sessionmaker
 
+from claims_copilot.db.policies import policies_by_number
+from claims_copilot.db.proposals import latest_proposal_row
 from claims_copilot.db.tables import (
     AuditEventRow,
     ClaimDocumentRow,
@@ -17,12 +21,15 @@ from claims_copilot.db.tables import (
     IdempotencyKeyRow,
     PayeeRow,
     PaymentRow,
+    ProposalRow,
+    UserRow,
 )
 from claims_copilot.domain.idempotency import IdempotencyKeyReusedError, request_hash
 from claims_copilot.domain.models import (
     ActorKind,
     AuditEvent,
     Claim,
+    ClaimChanges,
     ClaimDocument,
     ClaimStatus,
     ClaimWarning,
@@ -33,6 +40,7 @@ from claims_copilot.domain.models import (
     DecisionResult,
     DocumentKind,
     Payee,
+    PayeeCreate,
     PayeeRole,
     Payment,
     SavedExtraction,
@@ -40,12 +48,15 @@ from claims_copilot.domain.models import (
     utc_now,
 )
 from claims_copilot.domain.money import split_amount
+from claims_copilot.domain.policies import Policy, policy_warnings
 from claims_copilot.domain.states import (
     DECISION_ONLY_STATUSES,
     STATUS_AFTER_DECISION,
+    DecisionRefusedError,
     DecisionRequiredError,
     InvalidTransitionError,
     MissingDetailsError,
+    StaleProposalError,
     WrongStatusError,
     check_transition,
     missing_for,
@@ -60,21 +71,43 @@ AUDIT_ACTIONS = {
 }
 
 
+CORRECTABLE = (
+    ClaimStatus.RECEIVED,
+    ClaimStatus.EXTRACTED,
+    ClaimStatus.NEEDS_INFO,
+    ClaimStatus.PROPOSED,
+)
+
+
+class VersionMismatchError(Exception):
+    def __init__(self, current: int) -> None:
+        super().__init__(f"Someone else changed this claim. It now has version {current}.")
+
+
 class NoDocumentError(Exception):
     def __init__(self) -> None:
         super().__init__("This claim has no document to read.")
 
 
 class ClaimRepository(Protocol):
-    def add(self, claim: Claim, upload: Upload | None = None) -> Claim: ...
+    def add(
+        self, claim: Claim, upload: Upload | None = None, created_by: UUID | None = None
+    ) -> Claim: ...
 
     def add_once(
-        self, claim: Claim, upload: Upload | None, key: str, request_hash: str
+        self,
+        claim: Claim,
+        upload: Upload | None,
+        key: str,
+        request_hash: str,
+        created_by: UUID | None = None,
     ) -> tuple[Claim, bool]: ...
 
     def get(self, claim_id: UUID) -> Claim | None: ...
 
-    def list(self, limit: int, offset: int) -> tuple[list[Claim], int]: ...
+    def list(
+        self, limit: int, offset: int, status: ClaimStatus | None = None, q: str | None = None
+    ) -> tuple[list[Claim], int]: ...
 
     def stored_file(self, claim_id: UUID) -> StoredFile | None: ...
 
@@ -84,17 +117,23 @@ class ClaimRepository(Protocol):
 
 
 class InMemoryClaimRepository:
-    def __init__(self) -> None:
+    def __init__(self, policies: Sequence[Policy] = ()) -> None:
+        self._policies = {policy.policy_number: policy for policy in policies}
         self._claims: dict[UUID, Claim] = {}
         self._uploads: dict[UUID, Upload] = {}
         self._keys: dict[str, tuple[str, Claim]] = {}
 
-    def add(self, claim: Claim, upload: Upload | None = None) -> Claim:
+    def add(
+        self, claim: Claim, upload: Upload | None = None, created_by: UUID | None = None
+    ) -> Claim:
         saved = claim.model_copy(
             update={
                 "claim_number": f"CLM-{1001 + len(self._claims)}",
                 "documents": [upload.document] if upload else [],
-                "warnings": self._warnings(upload) if upload else [],
+                "warnings": [
+                    *(self._duplicates(upload) if upload else []),
+                    *self._policy_warnings(claim),
+                ],
             }
         )
         self._claims[saved.id] = saved
@@ -103,7 +142,12 @@ class InMemoryClaimRepository:
         return saved
 
     def add_once(
-        self, claim: Claim, upload: Upload | None, key: str, request_hash: str
+        self,
+        claim: Claim,
+        upload: Upload | None,
+        key: str,
+        request_hash: str,
+        created_by: UUID | None = None,
     ) -> tuple[Claim, bool]:
         if key in self._keys:
             first_hash, first = self._keys[key]
@@ -114,7 +158,10 @@ class InMemoryClaimRepository:
         self._keys[key] = (request_hash, saved)
         return saved, True
 
-    def _warnings(self, upload: Upload) -> list[ClaimWarning]:
+    def _policy_warnings(self, claim: Claim) -> list[ClaimWarning]:
+        return policy_warnings(claim, self._policies.get(claim.policy_number or ""))
+
+    def _duplicates(self, upload: Upload) -> list[ClaimWarning]:
         for claim_id, earlier in self._uploads.items():
             number = self._claims[claim_id].claim_number
             if earlier.document.sha256 == upload.document.sha256 and number is not None:
@@ -124,11 +171,15 @@ class InMemoryClaimRepository:
     def get(self, claim_id: UUID) -> Claim | None:
         return self._claims.get(claim_id)
 
-    def list(self, limit: int, offset: int) -> tuple[list[Claim], int]:
+    def list(
+        self, limit: int, offset: int, status: ClaimStatus | None = None, q: str | None = None
+    ) -> tuple[list[Claim], int]:
         in_order = enumerate(self._claims.values())
         newest_first = [
             claim
             for _, claim in sorted(in_order, key=lambda p: (p[1].created_at, p[0]), reverse=True)
+            if status in (None, claim.status)
+            and (q or "").upper() in f"{claim.claim_number} {claim.policy_number}"
         ]
         return newest_first[offset : offset + limit], len(newest_first)
 
@@ -152,7 +203,10 @@ class InMemoryClaimRepository:
         claim = self._claims.get(claim_id)
         if claim is None:
             return None
-        self._claims[claim_id] = fill_claim(claim, result)
+        filled = fill_claim(claim, result)
+        # A claim that has not been read has no policy number, so any warning is about its file.
+        warnings = [*claim.warnings, *self._policy_warnings(filled)]
+        self._claims[claim_id] = filled.model_copy(update={"warnings": warnings})
         return self._claims[claim_id]
 
 
@@ -261,16 +315,17 @@ def first_claims_with_same_file(session: Session, claim_ids: Sequence[UUID]) -> 
 
 
 def to_claims(session: Session, rows: Sequence[ClaimRow]) -> list[Claim]:
-    """The claims with their warnings, using one extra query however many claims there are."""
+    """The claims with their warnings, using two extra queries however many claims there are."""
     duplicates = first_claims_with_same_file(session, [row.id for row in rows])
-    return [
-        to_claim(row).model_copy(
-            update={
-                "warnings": [duplicate_warning(duplicates[row.id])] if row.id in duplicates else []
-            }
-        )
-        for row in rows
-    ]
+    numbers = {row.policy_number for row in rows if row.policy_number is not None}
+    policies = policies_by_number(session, numbers)
+    claims = []
+    for row in rows:
+        claim = to_claim(row)
+        warnings = [duplicate_warning(duplicates[row.id])] if row.id in duplicates else []
+        warnings += policy_warnings(claim, policies.get(row.policy_number or ""))
+        claims.append(claim.model_copy(update={"warnings": warnings}))
+    return claims
 
 
 def is_key_conflict(error: IntegrityError) -> bool:
@@ -299,6 +354,8 @@ def to_decision_row(decision: Decision) -> DecisionRow:
     return DecisionRow(
         id=decision.id,
         claim_id=decision.claim_id,
+        proposal_id=decision.proposal_id,
+        split_changed=decision.split_changed,
         action=decision.action.value,
         reason=decision.reason,
         split=None if split is None else [payee.model_dump(mode="json") for payee in split],
@@ -320,16 +377,89 @@ def to_payment_row(payment: Payment, payee_id: UUID) -> PaymentRow:
     )
 
 
+def set_split(
+    row: ClaimRow, split: Sequence[PayeeCreate] | None, proposal: ProposalRow | None
+) -> bool:
+    """Put the adjuster's shares on the claim's payees. True if they differ from the proposal."""
+    if split is None:
+        if proposal is not None:
+            for payee, suggested in zip(row.payees, proposal.split, strict=True):
+                payee.role = suggested["role"]
+        return False
+    waiting = list(split)
+    for payee in row.payees:
+        chosen = next((item for item in waiting if item.name == payee.name), None)
+        payee.role = chosen.role.value if chosen else payee.role
+        payee.share_percent = chosen.share_percent if chosen else None
+        if chosen is not None:
+            waiting.remove(chosen)
+    if waiting:
+        names = ", ".join(item.name for item in waiting)
+        raise DecisionRefusedError(f"Not a payee of this claim: {names}.")
+    if proposal is None or any(item["share_percent"] is None for item in proposal.split):
+        return False
+    suggested_shares = [Decimal(item["share_percent"]) for item in proposal.split]
+    return suggested_shares != [payee.share_percent for payee in row.payees]
+
+
+def final_split(row: ClaimRow) -> list[Payee]:
+    return [payee for payee in to_claim(row).payees if payee.share_percent is not None]
+
+
+def check_approval(
+    request: DecisionRequest,
+    payable: Decimal | None,
+    split_changed: bool,
+    proposal: ProposalRow | None,
+    row: ClaimRow,
+) -> None:
+    if not payable:
+        raise DecisionRefusedError("Nothing is payable, so this claim cannot be approved.")
+    paid = final_split(row)
+    shares = sum((p.share_percent for p in paid if p.share_percent is not None), Decimal("0"))
+    if shares != Decimal("100") or any(payee.role is None for payee in paid):
+        raise DecisionRefusedError("Give every payee who gets money a role and a share.")
+    if request.reason is not None or proposal is None:
+        return
+    if split_changed:
+        raise DecisionRefusedError("Give a reason for changing the proposed split.")
+    if proposal.outcome != "APPROVE":
+        raise DecisionRefusedError(
+            f"The proposal is {proposal.outcome}. Give a reason for approving the claim."
+        )
+
+
+def claim_filters(status: ClaimStatus | None, q: str | None) -> list[ColumnElement[bool]]:
+    filters: list[ColumnElement[bool]] = []
+    if status is not None:
+        filters.append(ClaimRow.status == status.value)
+    if q:
+        filters.append(
+            or_(
+                ClaimRow.claim_number.icontains(q, autoescape=True),
+                ClaimRow.policy_number.icontains(q, autoescape=True),
+            )
+        )
+    return filters
+
+
 class PostgresClaimRepository:
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
 
-    def add(self, claim: Claim, upload: Upload | None = None) -> Claim:
+    def add(
+        self, claim: Claim, upload: Upload | None = None, created_by: UUID | None = None
+    ) -> Claim:
         with self._sessions.begin() as session:
-            return self._add(session, claim, upload)
+            return self._add(session, claim, upload, created_by)
 
     def add_once(
-        self, claim: Claim, upload: Upload | None, key: str, request_hash: str
+        self,
+        claim: Claim,
+        upload: Upload | None,
+        key: str,
+        request_hash: str,
+        created_by: UUID | None = None,
     ) -> tuple[Claim, bool]:
         """Save the claim, or return the one this key already made. True means it is new."""
         try:
@@ -337,7 +467,7 @@ class PostgresClaimRepository:
                 first = first_response(session, key, request_hash)
                 if first is not None:
                     return Claim.model_validate(first), False
-                saved = self._add(session, claim, upload)
+                saved = self._add(session, claim, upload, created_by)
                 session.add(
                     IdempotencyKeyRow(
                         key=key,
@@ -355,7 +485,9 @@ class PostgresClaimRepository:
         assert first is not None
         return Claim.model_validate(first), False
 
-    def _add(self, session: Session, claim: Claim, upload: Upload | None) -> Claim:
+    def _add(
+        self, session: Session, claim: Claim, upload: Upload | None, created_by: UUID | None
+    ) -> Claim:
         row = to_row(claim)
         if upload is not None:
             row.documents = [to_document_row(upload)]
@@ -364,7 +496,8 @@ class PostgresClaimRepository:
         session.add(
             AuditEventRow(
                 claim_id=claim.id,
-                actor_kind=ActorKind.SYSTEM.value,
+                actor_kind=(ActorKind.USER if created_by else ActorKind.SYSTEM).value,
+                actor_user_id=created_by,
                 action="claim_created",
                 after={"status": claim.status.value},
             )
@@ -398,9 +531,16 @@ class PostgresClaimRepository:
     def decide(
         self, claim_id: UUID, request: DecisionRequest, decided_by: UUID, idempotency_key: str
     ) -> DecisionResult | None:
+        """The result of decide_once, without saying if it is new."""
+        result = self.decide_once(claim_id, request, decided_by, idempotency_key)
+        return None if result is None else result[0]
+
+    def decide_once(
+        self, claim_id: UUID, request: DecisionRequest, decided_by: UUID, idempotency_key: str
+    ) -> tuple[DecisionResult, bool] | None:
         """Save the decision, its payments, the new status and the history, or none of them.
 
-        The same request sent again with the same key returns the first result.
+        The same request sent again with the same key returns the first result and False.
         """
         try:
             return self._decide(claim_id, request, decided_by, idempotency_key)
@@ -411,7 +551,7 @@ class PostgresClaimRepository:
 
     def _decide(
         self, claim_id: UUID, request: DecisionRequest, decided_by: UUID, idempotency_key: str
-    ) -> DecisionResult | None:
+    ) -> tuple[DecisionResult, bool] | None:
         fingerprint = request_hash(claim_id, decided_by, request)
         with self._sessions.begin() as session:
             row = session.get(ClaimRow, claim_id, with_for_update=True)
@@ -419,7 +559,7 @@ class PostgresClaimRepository:
                 return None
             first = first_response(session, idempotency_key, fingerprint)
             if first is not None:
-                return DecisionResult.model_validate(first)
+                return DecisionResult.model_validate(first), False
 
             current = ClaimStatus(row.status)
             new = STATUS_AFTER_DECISION[request.action]
@@ -427,22 +567,34 @@ class PostgresClaimRepository:
                 raise InvalidTransitionError(current, new)
             check_transition(current, new)
 
+            proposal = latest_proposal_row(session, claim_id)
+            latest = proposal.version if proposal else None
+            if request.proposal_version != latest:
+                raise StaleProposalError(latest)
             approved = request.action == DecisionAction.APPROVE
+            split_changed = approved and set_split(row, request.split, proposal)
+            payable = proposal.payable if approved and proposal else request.payable
+            if approved:
+                check_approval(request, payable, split_changed, proposal, row)
             decision = Decision(
                 claim_id=claim_id,
+                proposal_id=proposal.id if proposal else None,
                 action=request.action,
                 reason=request.reason,
-                split=to_claim(row).payees if approved else None,
+                split=final_split(row) if approved else None,
+                split_changed=split_changed,
                 decided_by=decided_by,
             )
             session.add(to_decision_row(decision))
             session.flush()
 
             payments = []
-            if request.payable is not None:
-                shares = [p.share_percent for p in row.payees if p.share_percent is not None]
-                amounts = split_amount(request.payable, shares)
-                for payee, amount in zip(row.payees, amounts, strict=True):
+            if payable is not None:
+                paid = [payee for payee in row.payees if payee.share_percent is not None]
+                amounts = split_amount(
+                    payable, [p.share_percent for p in paid if p.share_percent is not None]
+                )
+                for payee, amount in zip(paid, amounts, strict=True):
                     if amount == 0:
                         continue
                     payment = Payment(
@@ -475,7 +627,89 @@ class PostgresClaimRepository:
                     response_body=result.model_dump(mode="json"),
                 )
             )
-            return result
+            return result, True
+
+    def correct(
+        self, claim_id: UUID, changes: ClaimChanges, version: int, corrected_by: UUID
+    ) -> Claim | None:
+        """Save an adjuster's corrections. The old and the new values go into the history."""
+        with self._sessions.begin() as session:
+            row = session.get(ClaimRow, claim_id, with_for_update=True)
+            if row is None:
+                return None
+            if row.version != version:
+                raise VersionMismatchError(row.version)
+            before = to_claim(row)
+            if before.status not in CORRECTABLE:
+                raise WrongStatusError(before.status, CORRECTABLE)
+            after = before.model_copy(update=changes.details)
+            status = before.status
+            if not after.missing_details:
+                status = ClaimStatus.EXTRACTED
+            for name, value in changes.details.items():
+                if name != "payees":
+                    setattr(row, name, value)
+            if changes.payees is not None:
+                row.payees.clear()
+                session.flush()
+                row.payees = to_payee_rows(changes.payees)
+            set_status(row, status)
+            names = set(changes.details)
+            session.add(
+                AuditEventRow(
+                    claim_id=claim_id,
+                    actor_kind=ActorKind.USER.value,
+                    actor_user_id=corrected_by,
+                    action="details_corrected",
+                    before=before.model_dump(mode="json", include={*names, "status"}),
+                    after={
+                        **after.model_dump(mode="json", include=names),
+                        "status": status.value,
+                        "reason": changes.reason,
+                    },
+                )
+            )
+            session.flush()
+            return to_claims(session, [row])[0]
+
+    def payments(self, claim_id: UUID) -> Sequence[Payment]:
+        paid = (
+            select(PaymentRow, PayeeRow.name)
+            .join(DecisionRow, DecisionRow.id == PaymentRow.decision_id)
+            .join(PayeeRow, PayeeRow.id == PaymentRow.payee_id)
+            .where(DecisionRow.claim_id == claim_id)
+            .order_by(PayeeRow.position)
+        )
+        with self._sessions() as session:
+            return [
+                Payment(
+                    id=row.id,
+                    decision_id=row.decision_id,
+                    payee_name=name,
+                    amount=row.amount,
+                    currency=Currency(row.currency),
+                    status=row.status,
+                    created_at=row.created_at,
+                )
+                for row, name in session.execute(paid)
+            ]
+
+    def summary(self) -> dict[ClaimStatus, int]:
+        """How many claims have each status, including the statuses with none."""
+        counts = select(ClaimRow.status, func.count()).group_by(ClaimRow.status)
+        with self._sessions() as session:
+            found = {status: count for status, count in session.execute(counts)}
+        return {status: found.get(status.value, 0) for status in ClaimStatus}
+
+    def approved_today(self) -> int:
+        today = datetime.combine(utc_now().date(), time(), UTC)
+        approved = (
+            select(func.count())
+            .select_from(DecisionRow)
+            .where(DecisionRow.action == "approve", DecisionRow.decided_at >= today)
+        )
+        with self._sessions() as session:
+            return session.scalar(approved) or 0
 
     def stored_file(self, claim_id: UUID) -> StoredFile | None:
         latest = (
@@ -552,7 +786,8 @@ class PostgresClaimRepository:
 
     def history(self, claim_id: UUID) -> Sequence[AuditEvent]:
         events = (
-            select(AuditEventRow)
+            select(AuditEventRow, UserRow.username)
+            .outerjoin(UserRow, UserRow.id == AuditEventRow.actor_user_id)
             .where(AuditEventRow.claim_id == claim_id)
             .order_by(AuditEventRow.id)
         )
@@ -562,12 +797,13 @@ class PostgresClaimRepository:
                     claim_id=row.claim_id,
                     actor_kind=ActorKind(row.actor_kind),
                     actor_user_id=row.actor_user_id,
+                    actor_name=username,
                     action=row.action,
                     before=row.before,
                     after=row.after,
                     at=row.at,
                 )
-                for row in session.scalars(events)
+                for row, username in session.execute(events)
             ]
 
     def get(self, claim_id: UUID) -> Claim | None:
@@ -575,14 +811,18 @@ class PostgresClaimRepository:
             row = session.get(ClaimRow, claim_id)
             return to_claims(session, [row])[0] if row else None
 
-    def list(self, limit: int, offset: int) -> tuple[list[Claim], int]:
+    def list(
+        self, limit: int, offset: int, status: ClaimStatus | None = None, q: str | None = None
+    ) -> tuple[list[Claim], int]:
+        wanted = claim_filters(status, q)
         page = (
             select(ClaimRow)
+            .where(*wanted)
             .options(selectinload(ClaimRow.payees), selectinload(ClaimRow.documents))
             .order_by(ClaimRow.created_at.desc(), ClaimRow.id.desc())
             .limit(limit)
             .offset(offset)
         )
         with self._sessions() as session:
-            total = session.scalar(select(func.count()).select_from(ClaimRow)) or 0
+            total = session.scalar(select(func.count()).select_from(ClaimRow).where(*wanted)) or 0
             return to_claims(session, session.scalars(page).all()), total
