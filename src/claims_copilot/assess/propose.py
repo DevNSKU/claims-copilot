@@ -17,15 +17,22 @@ from claims_copilot.domain.proposals import (
 from claims_copilot.llm.base import LLMProvider
 from claims_copilot.rag.search import ClauseSearch
 
-ALWAYS_NEEDED = [ClauseKind.DEFINITION, ClauseKind.LIMIT, ClauseKind.DEDUCTIBLE]
+ALWAYS_NEEDED = [
+    ClauseKind.EXCLUSION,
+    ClauseKind.DEFINITION,
+    ClauseKind.LIMIT,
+    ClauseKind.DEDUCTIBLE,
+]
 
 
 def clauses_for(claim: Claim, form_code: str, search: ClauseSearch) -> list[Clause]:
-    """One search per kind of clause, so exclusions are not crowded out by coverage."""
+    """Search for coverage and conditions, but send every exclusion.
+
+    A missed exclusion could lead to a wrong approval, and a policy form has only a few.
+    """
     question = claim.description or ""
     return [
         *search.search(form_code, question, limit=5, kinds=[ClauseKind.COVERAGE]),
-        *search.search(form_code, question, limit=5, kinds=[ClauseKind.EXCLUSION]),
         *search.search(form_code, question, limit=3, kinds=[ClauseKind.CONDITION]),
         *search.of_kind(form_code, ALWAYS_NEEDED),
     ]
