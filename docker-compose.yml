@@ -5,7 +5,7 @@ services:
     image: pgvector/pgvector:1.0.0-pg17
     environment:
       POSTGRES_USER: claims
-      POSTGRES_PASSWORD: claims
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create .env first, see the README}
       POSTGRES_DB: claims
     ports:
       - "127.0.0.1:${DB_PORT:-5433}:5432"
@@ -22,7 +22,8 @@ services:
     image: claims-copilot-app
     command: ["alembic", "upgrade", "head"]
     environment: &app-environment
-      DATABASE_URL: postgresql+psycopg://claims:claims@db:5432/claims
+      DATABASE_URL: postgresql+psycopg://claims@db:5432/claims
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     depends_on:
       db:
         condition: service_healthy
