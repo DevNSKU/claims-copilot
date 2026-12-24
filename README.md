@@ -16,7 +16,18 @@ Requires Docker.
 docker compose up -d --build --wait
 ```
 
-This starts PostgreSQL, creates the tables, adds six synthetic demo claims (one for each status) and starts the API. See them at http://localhost:8011/api/v1/claims. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use. To start a claim from a file, use `POST /api/v1/claims/upload` in the API docs with one of the PDFs in `data/claims`. `POST /api/v1/claims/{claim_id}/extraction` then lets Claude read it. This uses the paid Claude API and sends it the text of the document, so use synthetic claims only. If a request may be sent twice, for example after a lost connection, add an `Idempotency-Key` header with a random value: a retry with the same key returns the first claim instead of making another. `GET /api/v1/claims/{claim_id}/document` downloads the original file. Compose passes `ANTHROPIC_API_KEY` from your shell to the API; without it, the call returns `ai_unavailable` and the rest works. API errors are explained in [docs/errors.md](docs/errors.md).
+This starts PostgreSQL, creates the tables, adds six synthetic demo claims (one for each status) and starts the API. See them at http://localhost:8011/api/v1/claims. The API docs are at http://localhost:8011/docs, and http://localhost:8011/health shows whether the API can reach the database. Set `API_PORT` or `DB_PORT` if a port is already in use. To start a claim from a file, use `POST /api/v1/claims/upload` in the API docs with one of the PDFs in `data/claims`, such as `claim-003.pdf`. `POST /api/v1/claims/{claim_id}/extraction` then reads it and fills in the details. If a request may be sent twice, for example after a lost connection, add an `Idempotency-Key` header with a random value: a retry with the same key returns the first claim instead of making another. `GET /api/v1/claims/{claim_id}/document` downloads the original file. API errors are explained in [docs/errors.md](docs/errors.md).
+
+### Choose who reads the documents
+
+`LLM_PROVIDER` decides this, and each claim shows the reader in `extraction.model`:
+
+- `demo` (the default) is free and works offline. It is not AI: it follows fixed rules for the wording of the letters in `data/claims`, and leaves out what it cannot read, such as "three days ago".
+- `claude` uses the paid Claude API and sends it the text of the document, so use synthetic claims only. Compose passes `ANTHROPIC_API_KEY` from your shell to the API. If Claude cannot be used, the call returns `ai_unavailable`; it never falls back to the demo reader.
+
+```bash
+LLM_PROVIDER=claude docker compose up -d --build --wait
+```
 
 Stop it with `docker compose down`. Claims are kept in a Docker volume.
 

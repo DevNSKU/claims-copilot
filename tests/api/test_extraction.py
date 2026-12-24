@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from claims_copilot.api.claims import get_claim_repository, get_llm_provider
 from claims_copilot.db.repositories import InMemoryClaimRepository
 from claims_copilot.llm.base import Reply
+from claims_copilot.llm.demo import DemoProvider
 from claims_copilot.llm.fake import FakeProvider
 from claims_copilot.main import create_app
 
@@ -47,3 +48,20 @@ def test_uploaded_pdf_is_read_and_the_claim_is_filled_in() -> None:
     assert client.get(claim_url).json() == claim
     assert client.post(f"{claim_url}/extraction").status_code == 409
     assert client.post(f"{CLAIMS_URL}/{uuid4()}/extraction").status_code == 404
+
+
+def test_claim_shows_that_the_demo_reader_read_it() -> None:
+    repository = InMemoryClaimRepository()
+    app = create_app()
+    app.dependency_overrides[get_claim_repository] = lambda: repository
+    app.dependency_overrides[get_llm_provider] = DemoProvider
+    client = TestClient(app)
+    created = client.post(f"{CLAIMS_URL}/upload", files={"file": ("a.pdf", PDF)})
+
+    claim = client.post(f"{created.headers['location']}/extraction").json()
+
+    assert claim["extraction"]["model"] == "demo-reader"
+    assert claim["status"] == "NEEDS_INFO"
+    assert claim["reported_amount"] == "42100.00"
+    assert claim["loss_date"] is None
+    assert claim["extraction"]["missing"] == ["loss_date"]

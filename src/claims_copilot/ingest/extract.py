@@ -59,6 +59,10 @@ class ExtractionResult:
     replies: list[Reply]
 
     @property
+    def model(self) -> str | None:
+        return self.replies[-1].model if self.replies else None
+
+    @property
     def status(self) -> ClaimStatus:
         complete = self.extraction is not None and not self.missing and not self.problems
         return ClaimStatus.EXTRACTED if complete else ClaimStatus.NEEDS_INFO
@@ -192,7 +196,9 @@ def fill_claim(claim: Claim, result: ExtractionResult) -> Claim:
             "description": found.description.value,
             "payees": payees(found),
         }
-    saved = SavedExtraction(fields=found, missing=result.missing, problems=result.problems)
+    saved = SavedExtraction(
+        model=result.model, fields=found, missing=result.missing, problems=result.problems
+    )
     return claim.model_copy(
         update={
             **details,

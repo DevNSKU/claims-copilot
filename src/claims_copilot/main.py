@@ -6,7 +6,7 @@ from claims_copilot.api.problems import add_problem_handlers
 from claims_copilot.config import Settings
 from claims_copilot.db.repositories import PostgresClaimRepository
 from claims_copilot.db.session import make_engine, make_session_factory
-from claims_copilot.llm.claude import ClaudeProvider
+from claims_copilot.llm.choose import choose_provider
 
 
 def create_app() -> FastAPI:
@@ -15,7 +15,7 @@ def create_app() -> FastAPI:
     engine = make_engine(settings.database_url)
     app.state.engine = engine
     app.state.claim_repository = PostgresClaimRepository(make_session_factory(engine))
-    app.state.llm_provider = ClaudeProvider(settings.claude_model)
+    app.state.llm_provider = choose_provider(settings)
     add_problem_handlers(app)
     app.include_router(claims.router)
     app.include_router(health.router)
