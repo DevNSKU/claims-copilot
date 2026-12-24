@@ -20,6 +20,7 @@ from sqlalchemy import (
     Numeric,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -52,6 +53,17 @@ class UserRow(Base):
     role: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ApiKeyRow(Base):
+    __tablename__ = "api_keys"
+    __table_args__ = (UniqueConstraint("key_hash"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    key_hash: Mapped[str] = mapped_column(CHAR(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PolicyFormRow(Base):
@@ -194,6 +206,81 @@ class ClaimDocumentRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class AssessmentRow(Base):
+    __tablename__ = "assessments"
+    __table_args__ = (
+        CheckConstraint("status IN ('queued','running','succeeded','failed')", name="status_valid"),
+        CheckConstraint("step IN ('reading','checking_policy','proposing')", name="step_valid"),
+        Index("ix_assessments_claim_id", "claim_id"),
+        Index(
+            "one_active_assessment",
+            "claim_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued','running')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    claim_id: Mapped[UUID] = mapped_column(ForeignKey("claims.id"))
+    status: Mapped[str] = mapped_column(Text)
+    step: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProposalRow(Base):
+    """What was suggested. A row is never changed; a new assessment adds a new version."""
+
+    __tablename__ = "proposals"
+    __table_args__ = (
+        UniqueConstraint("claim_id", "version"),
+        CheckConstraint("outcome IN ('APPROVE','REJECT','NEEDS_INFO')", name="outcome_valid"),
+        CheckConstraint(
+            "payable >= 0 AND payable <= coverage_limit AND payable <= covered_loss",
+            name="payable_range",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    claim_id: Mapped[UUID] = mapped_column(ForeignKey("claims.id"))
+    version: Mapped[int]
+    outcome: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    covered_loss: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    coverage_limit: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    deductible: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    payable: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(CHAR(3))
+    split: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    warnings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    model: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LLMCallRow(Base):
+    __tablename__ = "llm_calls"
+    __table_args__ = (
+        CheckConstraint("status IN ('ok','error')", name="status_valid"),
+        Index("ix_llm_calls_claim_id", "claim_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    claim_id: Mapped[UUID] = mapped_column(ForeignKey("claims.id"))
+    purpose: Mapped[str] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
+    latency_ms: Mapped[int]
+    status: Mapped[str] = mapped_column(Text)
+    prompt: Mapped[str] = mapped_column(Text)
+    answer: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class DecisionRow(Base):
     __tablename__ = "decisions"
     __table_args__ = (
@@ -218,6 +305,8 @@ class DecisionRow(Base):
     action: Mapped[str] = mapped_column(Text)
     reason: Mapped[str | None] = mapped_column(Text)
     split: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    proposal_id: Mapped[UUID | None] = mapped_column(ForeignKey("proposals.id"))
+    split_changed: Mapped[bool] = mapped_column(server_default=false())
     decided_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

@@ -13,11 +13,13 @@ from pydantic import TypeAdapter
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from claims_copilot.assess.service import Assessor
 from claims_copilot.config import Settings
+from claims_copilot.db.assessments import AssessmentStore
 from claims_copilot.db.policies import PostgresPolicyRepository
 from claims_copilot.db.repositories import PostgresClaimRepository
 from claims_copilot.db.session import make_engine
-from claims_copilot.db.tables import UserRow
+from claims_copilot.db.users import PostgresUserStore
 from claims_copilot.domain.models import (
     ActorKind,
     Claim,
@@ -29,6 +31,7 @@ from claims_copilot.domain.models import (
     UserRole,
 )
 from claims_copilot.domain.policies import Policy, PolicyForm
+from claims_copilot.llm.demo import DemoProvider
 from claims_copilot.rag.chunking import split_form
 from claims_copilot.rag.search import PostgresClauseSearch
 
@@ -44,7 +47,8 @@ DEMO_FORM = PolicyForm(
 @dataclass(frozen=True)
 class DemoClaim:
     claim: Claim
-    steps: tuple[ClaimStatus, ...] = ()
+    read: bool = False
+    assessed: bool = False
     decision: DecisionRequest | None = None
 
 
@@ -57,7 +61,6 @@ def payee(name: str, role: PayeeRole, share: str) -> Payee:
 
 
 def demo_claims() -> list[DemoClaim]:
-    ready_for_adjuster = (ClaimStatus.EXTRACTED, ClaimStatus.PROPOSED)
     return [
         DemoClaim(
             Claim(
@@ -72,8 +75,8 @@ def demo_claims() -> list[DemoClaim]:
                     payee("Example Roofing", PayeeRole.CONTRACTOR, "25"),
                 ],
             ),
-            steps=ready_for_adjuster,
-            decision=DecisionRequest(action=DecisionAction.APPROVE, payable=Decimal("7000.00")),
+            assessed=True,
+            decision=DecisionRequest(action=DecisionAction.APPROVE, proposal_version=1),
         ),
         DemoClaim(
             Claim(
@@ -85,9 +88,10 @@ def demo_claims() -> list[DemoClaim]:
                 description="Garage wall damaged by a slow leak that went on for about two years.",
                 payees=[payee("Priya Nair", PayeeRole.INSURED, "100")],
             ),
-            steps=ready_for_adjuster,
+            assessed=True,
             decision=DecisionRequest(
                 action=DecisionAction.REJECT,
+                proposal_version=1,
                 reason="The policy covers sudden damage, not a leak that went on for years.",
             ),
         ),
@@ -101,9 +105,10 @@ def demo_claims() -> list[DemoClaim]:
                 description="Laptop, camera and jewellery stolen from the house.",
                 payees=[payee("Chris Meyer", PayeeRole.INSURED, "100")],
             ),
-            steps=ready_for_adjuster,
+            assessed=True,
             decision=DecisionRequest(
                 action=DecisionAction.REQUEST_INFO,
+                proposal_version=1,
                 reason="Please send the police report and receipts for the stolen items.",
             ),
         ),
@@ -128,7 +133,7 @@ def demo_claims() -> list[DemoClaim]:
                 description="A tree branch fell in a storm and broke the front window.",
                 payees=[payee("Lee Chen", PayeeRole.INSURED, "100")],
             ),
-            steps=(ClaimStatus.EXTRACTED,),
+            read=True,
         ),
         DemoClaim(
             Claim(
@@ -143,7 +148,7 @@ def demo_claims() -> list[DemoClaim]:
                     payee("Example Bank", PayeeRole.MORTGAGEE, "33.33"),
                 ],
             ),
-            steps=ready_for_adjuster,
+            assessed=True,
         ),
     ]
 
@@ -179,16 +184,14 @@ def add_policies(sessions: sessionmaker[Session]) -> None:
     PostgresClauseSearch(sessions).add_form(DEMO_FORM.code, clauses)
 
 
-def demo_adjuster(sessions: sessionmaker[Session]) -> UUID:
-    with sessions.begin() as session:
-        user = session.scalar(select(UserRow).where(UserRow.username == DEMO_ADJUSTER))
-        if user is None:
-            user = UserRow(
-                username=DEMO_ADJUSTER, display_name="Alex Demo", role=UserRole.ADJUSTER.value
-            )
-            session.add(user)
-            session.flush()
-        return user.id
+def add_users(sessions: sessionmaker[Session]) -> UUID:
+    """The demo people. Their keys are public, so they are only for a local demo."""
+    users = PostgresUserStore(sessions)
+    adjuster_id = users.add_missing(DEMO_ADJUSTER, "Alex Demo", UserRole.ADJUSTER)
+    viewer_id = users.add_missing("vic.demo", "Vic Demo", UserRole.VIEWER)
+    users.add_key(adjuster_id, "demo-adjuster-key")
+    users.add_key(viewer_id, "demo-viewer-key")
+    return adjuster_id
 
 
 def seed(engine: Engine) -> int:
@@ -199,14 +202,25 @@ def seed(engine: Engine) -> int:
         sessions = sessionmaker(connection, join_transaction_mode="create_savepoint")
         add_policies(sessions)
         repository = PostgresClaimRepository(sessions)
-        adjuster_id = demo_adjuster(sessions)
+        adjuster_id = add_users(sessions)
+        assessor = Assessor(
+            repository,
+            PostgresPolicyRepository(sessions),
+            PostgresClauseSearch(sessions),
+            AssessmentStore(sessions),
+            DemoProvider(),
+        )
         for demo in demo_claims():
             claim_id = demo.claim.id
             if repository.get(claim_id) is not None:
                 continue
             repository.add(demo.claim)
-            for status in demo.steps:
-                repository.change_status(claim_id, status, ActorKind.SYSTEM)
+            if demo.read:
+                repository.change_status(claim_id, ClaimStatus.EXTRACTED, ActorKind.SYSTEM)
+            if demo.assessed:
+                assessment = assessor.assessments.start(claim_id)
+                assert assessment is not None
+                assessor.run(assessment)
             if demo.decision is not None:
                 repository.decide(claim_id, demo.decision, adjuster_id, f"demo-{claim_id}")
             added += 1

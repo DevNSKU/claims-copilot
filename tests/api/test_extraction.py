@@ -8,7 +8,8 @@ from claims_copilot.db.repositories import InMemoryClaimRepository
 from claims_copilot.llm.base import Reply
 from claims_copilot.llm.demo import DemoProvider
 from claims_copilot.llm.fake import FakeProvider
-from claims_copilot.main import create_app
+
+from .app import signed_in_app
 
 CLAIMS_URL = "/api/v1/claims"
 PDF = (Path(__file__).parents[2] / "data/claims/claim-002.pdf").read_bytes()
@@ -26,7 +27,7 @@ def test_uploaded_pdf_is_read_and_the_claim_is_filled_in() -> None:
     payees = [{"value": "Carla Eriksen", "evidence": "make the payment to me"}]
     repository = InMemoryClaimRepository()
     provider = FakeProvider([Reply({**answer, "payee_names": payees})])
-    app = create_app()
+    app = signed_in_app()
     app.dependency_overrides[get_claim_repository] = lambda: repository
     app.dependency_overrides[get_llm_provider] = lambda: provider
     client = TestClient(app)
@@ -52,7 +53,7 @@ def test_uploaded_pdf_is_read_and_the_claim_is_filled_in() -> None:
 
 def test_claim_shows_that_the_demo_reader_read_it() -> None:
     repository = InMemoryClaimRepository()
-    app = create_app()
+    app = signed_in_app()
     app.dependency_overrides[get_claim_repository] = lambda: repository
     app.dependency_overrides[get_llm_provider] = DemoProvider
     client = TestClient(app)

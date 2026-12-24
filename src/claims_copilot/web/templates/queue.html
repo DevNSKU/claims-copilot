@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Claims</h1>
+<nav class="counts" aria-label="Filter by status">
+  <a href="/claims" {% if not chosen %}aria-current="page"{% endif %}><strong>{{ summary.values() | sum }}</strong> All</a>
+  {% for status, count in summary.items() %}
+  <a href="/claims?status={{ status }}" {% if chosen == status %}aria-current="page"{% endif %}><strong>{{ count }}</strong> {{ status | words }}</a>
+  {% endfor %}
+</nav>
+<div class="tools">
+  <form method="get" action="/claims">
+    <label for="q">Claim or policy number</label>
+    <input id="q" name="q" value="{{ q }}">
+    {% if chosen %}<input type="hidden" name="status" value="{{ chosen }}">{% endif %}
+    <button class="plain">Search</button>
+  </form>
+  {% if user.role == "adjuster" %}
+  <form method="post" action="/claims" enctype="multipart/form-data">
+    <label for="file">New claim from a PDF or text file</label>
+    <input id="file" name="file" type="file" accept=".pdf,.txt" required>
+    <button>Upload</button>
+  </form>
+  {% endif %}
+</div>
+<div class="scroll">
+<table>
+  <thead><tr><th>Claim</th><th>Claimant</th><th>Policy</th><th>Loss date</th><th class="number">Amount</th><th>Status</th><th>Warnings</th></tr></thead>
+  <tbody>
+  {% for claim in claims %}
+    <tr>
+      <td><a href="/claims/{{ claim.id }}">{{ claim.claim_number }}</a></td>
+      <td>{{ claim.claimant_name or "Not read yet" }}</td>
+      <td>{{ claim.policy_number or "" }}</td>
+      <td>{{ claim.loss_date or "" }}</td>
+      <td class="number">{{ claim.reported_amount | money }}</td>
+      <td><span class="status {{ claim.status | lower }}">{{ claim.status | words }}</span></td>
+      <td>{{ claim.warnings | length or "" }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7">No claims found.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="pages">
+  {% set filters = "&status=" ~ chosen if chosen else "" %}
+  {% if offset %}<a href="/claims?offset={{ [offset - page_size, 0] | max }}&q={{ q | urlencode }}{{ filters }}">Newer</a>{% endif %}
+  {{ total }} in total
+  {% if offset + page_size < total %}<a href="/claims?offset={{ offset + page_size }}&q={{ q | urlencode }}{{ filters }}">Older</a>{% endif %}
+</p>
+{% endblock %}

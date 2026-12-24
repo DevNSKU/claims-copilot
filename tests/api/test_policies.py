@@ -11,7 +11,8 @@ from claims_copilot.db.policies import InMemoryPolicyRepository
 from claims_copilot.db.repositories import InMemoryClaimRepository
 from claims_copilot.domain.policies import Policy
 from claims_copilot.llm.demo import DemoProvider
-from claims_copilot.main import create_app
+
+from .app import signed_in_app
 
 POLICY = Policy(
     policy_number="POL-20481937",
@@ -38,7 +39,7 @@ Jordan Rivera
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    app = create_app()
+    app = signed_in_app()
     claims = InMemoryClaimRepository([POLICY])
     app.dependency_overrides[get_claim_repository] = lambda: claims
     app.dependency_overrides[get_policy_repository] = lambda: InMemoryPolicyRepository([POLICY])

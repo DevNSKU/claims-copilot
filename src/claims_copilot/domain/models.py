@@ -77,6 +77,13 @@ class DomainModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class User(DomainModel):
+    id: UUID
+    username: str
+    display_name: str
+    role: UserRole
+
+
 class PayeeCreate(DomainModel):
     name: str = Field(min_length=1, max_length=200)
     role: PayeeRole
@@ -89,6 +96,13 @@ class Payee(DomainModel):
     name: str = Field(min_length=1, max_length=200)
     role: PayeeRole | None = None
     share_percent: SharePercent | None = None
+
+
+def check_shares(payees: list[PayeeCreate]) -> list[PayeeCreate]:
+    total = sum((payee.share_percent for payee in payees), Decimal("0"))
+    if total != Decimal("100"):
+        raise ValueError(f"payee shares must add up to 100, got {total}")
+    return payees
 
 
 class ClaimCreate(DomainModel):
@@ -110,10 +124,42 @@ class ClaimCreate(DomainModel):
     @field_validator("payees")
     @classmethod
     def shares_add_up_to_100(cls, payees: list[PayeeCreate]) -> list[PayeeCreate]:
-        total = sum((payee.share_percent for payee in payees), Decimal("0"))
-        if total != Decimal("100"):
-            raise ValueError(f"payee shares must add up to 100, got {total}")
+        return check_shares(payees)
+
+
+class ClaimChanges(DomainModel):
+    """Corrections by an adjuster. Details that are left out stay as they are."""
+
+    policy_number: PolicyNumber | None = None
+    claimant_name: str | None = Field(default=None, min_length=1, max_length=200)
+    loss_date: date | None = None
+    reported_amount: Money | None = None
+    description: str | None = Field(default=None, min_length=1, max_length=5000)
+    payees: list[Payee] | None = Field(default=None, min_length=1)
+    reason: str = Field(min_length=1, max_length=2000, description="Why the details change.")
+
+    @field_validator("loss_date")
+    @classmethod
+    def loss_date_not_in_future(cls, value: date | None) -> date | None:
+        if value is not None and value > date.today():
+            raise ValueError("loss date cannot be in the future")
+        return value
+
+    @field_validator("payees")
+    @classmethod
+    def known_shares_add_up(cls, payees: list[Payee] | None) -> list[Payee] | None:
+        known = [payee.share_percent for payee in payees or [] if payee.share_percent is not None]
+        if known and (len(known) != len(payees or []) or sum(known) != Decimal("100")):
+            raise ValueError("give a share to every payee, adding up to 100, or to none of them")
         return payees
+
+    @property
+    def details(self) -> dict[str, Any]:
+        return {
+            name: getattr(self, name)
+            for name in type(self).model_fields
+            if name != "reason" and getattr(self, name) is not None
+        }
 
 
 Evidence = Annotated[
@@ -220,17 +266,27 @@ class Claim(DomainModel):
 
 class DecisionRequest(DomainModel):
     action: DecisionAction
-    payable: Money | None = None
+    payable: Money | None = Field(
+        default=None,
+        description="Only for a claim without a proposal. Otherwise it is the proposal's.",
+    )
+    proposal_version: int | None = Field(default=None, ge=1)
+    split: list[PayeeCreate] | None = Field(default=None, min_length=1)
     reason: str | None = Field(default=None, min_length=1, max_length=2000)
+
+    @field_validator("split")
+    @classmethod
+    def split_adds_up_to_100(cls, split: list[PayeeCreate] | None) -> list[PayeeCreate] | None:
+        return None if split is None else check_shares(split)
 
     @model_validator(mode="after")
     def fields_match_action(self) -> Self:
         if self.action == DecisionAction.APPROVE:
-            if self.payable is None:
-                raise ValueError("an approval needs a payable amount")
+            if (self.payable is None) == (self.proposal_version is None):
+                raise ValueError("an approval needs a proposal version or a payable amount")
             return self
-        if self.payable is not None:
-            raise ValueError("only an approval can have a payable amount")
+        if self.payable is not None or self.split is not None:
+            raise ValueError("only an approval can have a payable amount or a split")
         if self.reason is None:
             raise ValueError("a reason is required unless the claim is approved")
         return self
@@ -268,6 +324,7 @@ class AuditEvent(DomainModel):
     claim_id: UUID | None = None
     actor_kind: ActorKind
     actor_user_id: UUID | None = None
+    actor_name: str | None = None
     action: str
     before: dict[str, Any] | None = None
     after: dict[str, Any] | None = None

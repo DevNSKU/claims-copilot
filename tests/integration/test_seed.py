@@ -39,7 +39,7 @@ def test_paid_demo_claim_has_payments_and_history(
     assert [event.action for event in repository.history(demo_id(1))] == [
         "claim_created",
         "status_changed",
-        "status_changed",
+        "proposal_made",
         "decision_approved",
     ]
 
@@ -58,7 +58,7 @@ def test_second_run_adds_nothing_and_keeps_changes(
     assert changed is not None and changed.status == ClaimStatus.EXTRACTED
     assert repository.get(own_claim.id) == own_claim
     assert count(engine, "claims") == 7
-    assert count(engine, "users") == 1
+    assert count(engine, "users") == 2
     assert count(engine, "audit_events") == events
 
 

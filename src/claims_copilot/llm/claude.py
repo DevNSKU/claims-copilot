@@ -65,7 +65,11 @@ def read_response(response: Message, tool: Tool) -> Reply:
 def require_every_field(schema: dict[str, Any]) -> dict[str, Any]:
     """Make Claude write every field, using null for "not in the document"."""
     definitions = {
-        name: {**definition, "required": list(definition["properties"])}
+        name: (
+            {**definition, "required": list(definition["properties"])}
+            if "properties" in definition
+            else definition
+        )
         for name, definition in schema.get("$defs", {}).items()
     }
     return {**schema, "$defs": definitions, "required": list(schema["properties"])}

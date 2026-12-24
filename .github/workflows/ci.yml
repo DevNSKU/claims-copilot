@@ -71,7 +71,7 @@ jobs:
       - name: Check health and demo claims
         run: |
           curl --fail --silent --show-error http://localhost:8011/health
-          curl --fail --silent --show-error http://localhost:8011/api/v1/claims | jq --exit-status '.total == 6'
+          curl --fail --silent --show-error --header "Authorization: Bearer demo-viewer-key" http://localhost:8011/api/v1/claims | jq --exit-status '.total == 6'
 
       - name: Show logs
         if: failure()

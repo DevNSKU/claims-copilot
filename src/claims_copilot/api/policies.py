@@ -3,12 +3,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
+from claims_copilot.api.auth import current_user
 from claims_copilot.db.policies import PolicyRepository
 from claims_copilot.domain.models import PolicyNumber
 from claims_copilot.domain.policies import Clause, Policy
 from claims_copilot.rag.search import ClauseSearch
 
-router = APIRouter(prefix="/api/v1", tags=["policies"])
+router = APIRouter(prefix="/api/v1", tags=["policies"], dependencies=[Depends(current_user)])
 
 
 def get_policy_repository(request: Request) -> PolicyRepository:

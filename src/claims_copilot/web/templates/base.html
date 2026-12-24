@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% block refresh %}{% endblock %}
+  <title>{% block title %}Claims{% endblock %} · Claims Copilot</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <a class="brand" href="/claims">Claims Copilot</a>
+    {% if user %}
+    <form method="post" action="/logout" class="who">
+      <span>{{ user.display_name }} · {{ user.role }}</span>
+      <button class="plain">Sign out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main id="main">
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
