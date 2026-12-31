@@ -42,7 +42,7 @@ What the app does. **Done** is built and tested, **Partly** is explained in the 
 |---|---|---|
 | **Letter** | | |
 | FR-01 | Start a claim from a PDF or text file | Done |
-| FR-02 | Refuse other file types and files over 5 MB, and say why | Done |
+| FR-02 | Refuse other file types and files over 5 MB, and say why. The content decides the type, not the name, so any readable text is accepted | Done |
 | FR-03 | Keep the original file and its fingerprint (SHA-256) | Done |
 | FR-04 | Warn if the same file came in before | Done |
 | FR-05 | Read the policy number, name, date, amount, description and payees | Done |

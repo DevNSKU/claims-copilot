@@ -59,3 +59,20 @@ Run `make lint` and `make test` after every code change. Skipped integration tes
 2. `architect` reviews the plan.
 3. `backend-builder` builds one slice with its tests.
 4. `verifier` runs the checks.
+5. Test the change in a real browser with the Playwright MCP, as described below. Fix what it finds, add a test for it, and repeat steps 4 and 5.
+6. Open a pull request. A person reviews and merges it.
+
+## Browser test
+
+Use a throwaway copy, never the local database of the developer:
+
+```bash
+API_PORT=8046 DB_PORT=5472 docker compose -p claims-ui-test up -d --build --wait
+docker compose -p claims-ui-test down -v
+```
+
+1. Sign in as each role with the demo keys from the README. Try a wrong key too.
+2. Do the task as a user would, then make mistakes: empty fields, wrong numbers, the wrong file.
+3. Check that a role without the right is refused, also when it sends the request without a button.
+4. Look at the page at 390 pixels wide, and read the console for errors.
+5. Report what was tested, what failed, and what was not tested.

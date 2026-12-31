@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException
 
 from claims_copilot.db.repositories import NoDocumentError, VersionMismatchError
@@ -37,13 +38,22 @@ MAX_REQUEST_BYTES = MAX_BYTES + FORM_OVERHEAD_BYTES
 PROBLEM_JSON = "application/problem+json"
 
 
+def wants_page(request: Request) -> bool:
+    """A person in a browser gets a page. Programs and /api addresses get JSON."""
+    is_api = request.url.path.startswith("/api/")
+    return not is_api and "text/html" in request.headers.get("accept", "")
+
+
 def problem(
     request: Request,
     status: int,
     code: str,
     detail: str,
     extra: dict[str, Any] | None = None,
-) -> JSONResponse:
+) -> Response:
+    if wants_page(request):
+        page: Response = request.app.state.error_page(request, status, detail)
+        return page
     body: dict[str, Any] = {
         "type": f"{ERRORS_URL}#{code}",
         "title": HTTPStatus(status).phrase,
@@ -57,7 +67,7 @@ def problem(
     return JSONResponse(body, status_code=status, media_type=PROBLEM_JSON)
 
 
-def request_too_large(request: Request) -> JSONResponse:
+def request_too_large(request: Request) -> Response:
     return problem(
         request,
         HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
@@ -88,7 +98,7 @@ def clean_message(message: str) -> str:
     return message.removeprefix("Value error, ")
 
 
-async def handle_http_error(request: Request, exc: Exception) -> JSONResponse:
+async def handle_http_error(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, HTTPException)
     if exc.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
         return request_too_large(request)
@@ -98,7 +108,7 @@ async def handle_http_error(request: Request, exc: Exception) -> JSONResponse:
     return response
 
 
-async def handle_validation_error(request: Request, exc: Exception) -> JSONResponse:
+async def handle_validation_error(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, RequestValidationError)
     errors = [
         {"field": field_path(tuple(err["loc"])), "message": clean_message(err["msg"])}
@@ -113,41 +123,41 @@ async def handle_validation_error(request: Request, exc: Exception) -> JSONRespo
     )
 
 
-async def handle_document_error(request: Request, exc: Exception) -> JSONResponse:
+async def handle_document_error(request: Request, exc: Exception) -> Response:
     assert isinstance(exc, DocumentError)
     code = f"document_{exc.problem.value}"
     return problem(request, DOCUMENT_STATUS[exc.problem], code, str(exc))
 
 
-async def handle_wrong_status(request: Request, exc: Exception) -> JSONResponse:
+async def handle_wrong_status(request: Request, exc: Exception) -> Response:
     return problem(request, HTTPStatus.CONFLICT, "wrong_status", str(exc))
 
 
-async def handle_stale_proposal(request: Request, exc: Exception) -> JSONResponse:
+async def handle_stale_proposal(request: Request, exc: Exception) -> Response:
     return problem(request, HTTPStatus.CONFLICT, "stale_proposal", str(exc))
 
 
-async def handle_running(request: Request, exc: Exception) -> JSONResponse:
+async def handle_running(request: Request, exc: Exception) -> Response:
     return problem(request, HTTPStatus.CONFLICT, "already_running", str(exc))
 
 
-async def handle_version_mismatch(request: Request, exc: Exception) -> JSONResponse:
+async def handle_version_mismatch(request: Request, exc: Exception) -> Response:
     return problem(request, HTTPStatus.PRECONDITION_FAILED, "version_mismatch", str(exc))
 
 
-async def handle_refused_decision(request: Request, exc: Exception) -> JSONResponse:
+async def handle_refused_decision(request: Request, exc: Exception) -> Response:
     return problem(request, HTTPStatus.UNPROCESSABLE_ENTITY, "decision_refused", str(exc))
 
 
-async def handle_no_document(request: Request, exc: Exception) -> JSONResponse:
+async def handle_no_document(request: Request, exc: Exception) -> Response:
     return problem(request, HTTPStatus.CONFLICT, "no_document", str(exc))
 
 
-async def handle_key_reused(request: Request, exc: Exception) -> JSONResponse:
+async def handle_key_reused(request: Request, exc: Exception) -> Response:
     return problem(request, HTTPStatus.UNPROCESSABLE_ENTITY, "idempotency_key_reused", str(exc))
 
 
-async def handle_llm_error(request: Request, exc: Exception) -> JSONResponse:
+async def handle_llm_error(request: Request, exc: Exception) -> Response:
     logger.error("The AI could not be used: %s", exc)
     detail = str(exc) if isinstance(exc, LLMSetupError) else "Please try again later."
     return problem(
@@ -158,7 +168,17 @@ async def handle_llm_error(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
-async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+async def handle_no_database(request: Request, exc: Exception) -> Response:
+    logger.error("The database could not be used: %s", type(exc).__name__)
+    return problem(
+        request,
+        HTTPStatus.SERVICE_UNAVAILABLE,
+        "service_unavailable",
+        "The database cannot be reached. Please try again in a minute.",
+    )
+
+
+async def handle_unexpected_error(request: Request, exc: Exception) -> Response:
     return problem(
         request,
         HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -181,4 +201,5 @@ def add_problem_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NoDocumentError, handle_no_document)
     app.add_exception_handler(IdempotencyKeyReusedError, handle_key_reused)
     app.add_exception_handler(LLMError, handle_llm_error)
+    app.add_exception_handler(OperationalError, handle_no_database)
     app.add_exception_handler(Exception, handle_unexpected_error)

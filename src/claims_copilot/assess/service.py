@@ -4,6 +4,9 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from time import sleep
+
+from sqlalchemy.exc import OperationalError
 
 from claims_copilot.assess.propose import clauses_for, propose
 from claims_copilot.db.assessments import AssessmentStore
@@ -22,6 +25,8 @@ logger = logging.getLogger(__name__)
 
 AI_UNAVAILABLE = "The AI could not be used. The claim is safe. Please try again later."
 UNEXPECTED = "Something went wrong. Please try again later."
+# About two minutes in all. A database that restarts is usually back by then.
+RETRY_AFTER_SECONDS = (2, 5, 10, 20, 30, 60)
 
 
 @dataclass(frozen=True)
@@ -46,6 +51,16 @@ class Assessor:
         except Exception:
             logger.exception("Assessment %s failed", assessment.id)
             error = UNEXPECTED
+        self._finish(assessment, error)
+
+    def _finish(self, assessment: Assessment, error: str | None) -> None:
+        """Keep trying while the database is away, or the claim would look busy for a long time."""
+        for seconds in RETRY_AFTER_SECONDS:
+            try:
+                return self.assessments.finish(assessment.id, error)
+            except OperationalError:
+                logger.warning("The database is away. Trying again in %s seconds", seconds)
+                sleep(seconds)
         self.assessments.finish(assessment.id, error)
 
     def _assess(self, assessment: Assessment) -> None:

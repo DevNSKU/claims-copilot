@@ -17,13 +17,16 @@ from claims_copilot.db.repositories import (
     NoDocumentError,
     VersionMismatchError,
 )
-from claims_copilot.db.session import make_engine
+from claims_copilot.db.session import make_engine, make_session_factory
+from claims_copilot.db.users import PostgresUserStore
 from claims_copilot.domain.assessments import AssessmentRunningError
 from claims_copilot.domain.idempotency import IdempotencyKeyReusedError
 from claims_copilot.domain.models import Claim, ClaimStatus, User, UserRole
 from claims_copilot.domain.states import DecisionRefusedError, StaleProposalError, WrongStatusError
 from claims_copilot.ingest.document import MAX_BYTES, Upload
 from claims_copilot.llm.base import LLMError, Reply, Tool
+from claims_copilot.main import create_app
+from claims_copilot.web.pages import COOKIE
 
 from .app import ADJUSTER, signed_in_app
 
@@ -166,6 +169,22 @@ def test_every_error_has_the_same_shape(client: TestClient, code: str) -> None:
     assert body["code"] == code
     assert body["type"] == f"{ERRORS_URL}#{code}"
     assert "secret detail" not in response.text
+
+
+def test_lost_database_is_explained_in_a_page_and_in_json() -> None:
+    app = create_app()
+    app.state.user_store = PostgresUserStore(
+        make_session_factory(make_engine("postgresql+psycopg://claims@127.0.0.1:1/claims"))
+    )
+    client = TestClient(app, raise_server_exceptions=False, cookies={COOKIE: "a-key"})
+
+    page = client.get("/claims", headers={"Accept": "text/html"})
+    answer = client.get(CLAIMS_URL, headers={"Authorization": "Bearer a-key"})
+
+    assert (page.status_code, answer.status_code) == (503, 503)
+    assert "The database cannot be reached." in page.text
+    assert page.headers["content-type"].startswith("text/html")
+    assert answer.json()["code"] == "service_unavailable"
 
 
 def test_errors_page_explains_every_error() -> None:

@@ -35,6 +35,7 @@ def create_app() -> FastAPI:
     app.state.assessments = AssessmentStore(sessions)
     app.state.user_store = PostgresUserStore(sessions)
     app.state.llm_provider = choose_provider(settings)
+    app.state.error_page = pages.error_page
     add_problem_handlers(app)
     app.add_exception_handler(pages.SignInNeeded, pages.ask_to_sign_in)
     app.middleware("http")(log_request)

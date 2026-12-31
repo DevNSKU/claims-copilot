@@ -17,3 +17,4 @@ build/
 models/
 coverage.xml
 .scannerwork/
+.playwright-mcp/

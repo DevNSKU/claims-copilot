@@ -212,7 +212,10 @@ def claim_page(
     assessments: Assessments,
     user: User,
     error: str | None = None,
+    typed_details: dict[str, str] | None = None,
+    typed_decision: dict[str, Any] | None = None,
 ) -> Response:
+    """After a mistake in a form, the typed values are shown again instead of the saved ones."""
     claim = claims.get(claim_id)
     if claim is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This claim was not found.")
@@ -233,6 +236,8 @@ def claim_page(
         "can_edit": user.role == UserRole.ADJUSTER
         and claim.status not in (ClaimStatus.PAID, ClaimStatus.REJECTED),
         "error": error,
+        "typed_details": typed_details or {},
+        "typed_decision": typed_decision or {},
     }
     return templates.TemplateResponse(
         request, "claim.html", context, status_code=422 if error else 200
@@ -301,7 +306,8 @@ async def correct(
         version = int(str(form.get("version", "0")))
         claims.correct(claim_id, ClaimChanges.model_validate(values), version, user.id)
     except ValidationError as error:
-        return claim_page(request, claim_id, claims, assessments, user, plain(error))
+        typed = {name: str(value) for name, value in form.items()}
+        return claim_page(request, claim_id, claims, assessments, user, plain(error), typed)
     except (*SHOWN_ERRORS, ValueError) as error:
         return claim_page(request, claim_id, claims, assessments, user, str(error))
     return go_to(f"/claims/{claim_id}")
@@ -312,11 +318,19 @@ async def decide(
     request: Request, claim_id: UUID, claims: Claims, assessments: Assessments, user: PageAdjuster
 ) -> Response:
     form = await request.form()
+    typed = {
+        "roles": form.getlist("role"),
+        "shares": form.getlist("share"),
+        "reason": form.get("reason", ""),
+    }
     try:
         decision = read_decision(form)
         claims.decide(claim_id, decision, user.id, str(form.get("key", "")) or str(uuid4()))
-    except ValidationError as error:
-        return claim_page(request, claim_id, claims, assessments, user, plain(error))
+    except (ValidationError, DecisionRefusedError) as error:
+        message = plain(error) if isinstance(error, ValidationError) else str(error)
+        return claim_page(
+            request, claim_id, claims, assessments, user, message, typed_decision=typed
+        )
     except SHOWN_ERRORS as error:
         return claim_page(request, claim_id, claims, assessments, user, str(error))
     return go_to(f"/claims/{claim_id}")
@@ -352,6 +366,15 @@ def is_zero(share: str) -> bool:
 def plain(error: ValidationError) -> str:
     """The first problem in words, such as "Loss date: loss date cannot be in the future"."""
     first = error.errors()[0]
-    name = " ".join(str(part) for part in first["loc"] if not isinstance(part, int))
+    names = [part for part in first["loc"] if not isinstance(part, int)]
+    name = names[-1].replace("_", " ").capitalize() if names else ""
     message = first["msg"].removeprefix("Value error, ")
-    return f"{name.replace('_', ' ').capitalize()}: {message}" if name else message.capitalize()
+    if name and message.startswith("Input should be "):
+        return f"{name} must be {message.removeprefix('Input should be ')}"
+    return f"{name}: {message}" if name else message.capitalize()
+
+
+def error_page(request: Request, status_code: int, detail: str) -> Response:
+    return templates.TemplateResponse(
+        request, "error.html", {"error": detail}, status_code=status_code
+    )

@@ -106,7 +106,7 @@ Correct those fields and send the request again.
 
 ## service_unavailable
 
-**Status 503.** `/health` returns this when the API cannot reach the database. Try again shortly. With Docker Compose, check the database with `docker compose ps`.
+**Status 503.** The API cannot reach the database. Try again shortly. Sending a decision again with the same `Idempotency-Key` never pays twice. With Docker Compose, check the database with `docker compose ps`.
 
 ## ai_unavailable
 
