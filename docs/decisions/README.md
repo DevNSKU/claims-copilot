@@ -41,3 +41,9 @@ Keys are long and random, and only their hash is stored. The web pages keep the 
 An admin manages users but cannot upload, assess or decide claims. Nobody can change their own account, so there is always an admin left. Every change on the Users page is saved in the history, without the key.
 
 An admin could still make a key for an adjuster and use it. The history shows that a key was made and by whom, but it cannot prevent it. Single sign-on, where nobody else sees a person's sign-in, would close this gap.
+
+## 10. Local AI first, cloud AI second
+
+Ollama comes before Bedrock. With a model on your own computer, the whole flow can be tested for free and no letter leaves it. Both sit behind the same `ask` function, so the change to Bedrock is one setting.
+
+The cost is speed and probably quality: a model that fits on a laptop is smaller than Claude. The scores in the README will show the difference for each provider. The design is in [architecture.md](../architecture.md#the-local-ai-ollama-planned).

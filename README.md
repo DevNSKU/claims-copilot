@@ -14,7 +14,7 @@ All claims, people and policies in this repository are synthetic. Policy wording
 
 Warnings point out letters with instructions to the AI, hidden PDF text, payees who are not on the policy, and files that came in before. Every step goes into a history that the database refuses to change.
 
-The reasons behind the design are in [docs/decisions](docs/decisions/README.md).
+Read more: [specification](docs/spec.md), [architecture](docs/architecture.md), [database](docs/db_diagram.sql), [API](docs/api.md) and [decisions](docs/decisions/README.md).
 
 ## Run it
 
