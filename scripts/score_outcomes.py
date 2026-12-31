@@ -1,7 +1,8 @@
 """Compare suggested outcomes with hand-written answers.
 
 The demo rules are free: uv run python scripts/score_outcomes.py
-Claude is paid: uv run python scripts/score_outcomes.py --provider claude --count 3
+A local model is free too, but slow: add --provider ollama --count 3
+Claude is paid: add --provider claude --count 3, or --provider bedrock
 """
 
 import argparse
@@ -19,14 +20,15 @@ from claims_copilot.db.session import make_engine, make_session_factory
 from claims_copilot.domain.models import Claim
 from claims_copilot.domain.proposals import Outcome
 from claims_copilot.llm.base import LLMError, LLMProvider
-from claims_copilot.llm.claude import ClaudeProvider
-from claims_copilot.llm.demo import DemoProvider
+from claims_copilot.llm.choose import choose_provider
 from claims_copilot.llm.record import cost_usd
 from claims_copilot.rag.embed import load_embedder
 from claims_copilot.rag.search import ClauseSearch, PostgresClauseSearch
+from claims_copilot.web.admin import reader_name
 
 CASES = Path(__file__).parents[1] / "data" / "eval" / "outcomes.json"
 FORM = "HO-DEMO"
+PROVIDERS = ["demo", "ollama", "claude", "bedrock"]
 
 
 @dataclass(frozen=True)
@@ -99,25 +101,22 @@ def report(name: str, answers: list[Answer]) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Score the suggested outcomes.")
-    parser.add_argument("--provider", choices=["demo", "claude"], default="demo")
+    parser.add_argument("--provider", choices=PROVIDERS, default="demo")
     parser.add_argument("--count", type=int, default=None, help="Only the first cases.")
     options = parser.parse_args()
-    settings = Settings()
+    settings = Settings(llm_provider=options.provider)
     engine = make_engine(settings.database_url)
     search = PostgresClauseSearch(
         make_session_factory(engine), load_embedder(settings.search_model)
     )
     try:
-        provider: LLMProvider = DemoProvider()
-        name = "demo rules, not AI"
-        if options.provider == "claude":
-            provider, name = ClaudeProvider(settings.claude_model), settings.claude_model
+        provider = choose_provider(settings)
         answers = [answer(case, search, provider) for case in load_cases()[: options.count]]
     except LLMError as error:
-        sys.exit(f"Claude could not be used: {error}")
+        sys.exit(f"The AI could not be used: {error}")
     finally:
         engine.dispose()
-    print(report(name, answers))
+    print(report(reader_name(settings), answers))
 
 
 if __name__ == "__main__":

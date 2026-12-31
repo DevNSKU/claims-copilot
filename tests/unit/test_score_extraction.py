@@ -21,7 +21,7 @@ def reply(claim: SampleClaim, **changes: Any) -> Reply:
         for name, value in values.items()
     }
     answer["payee_names"] = [{"value": name, "evidence": body} for name in values["payee_names"]]
-    return Reply(answer, input_tokens=1000, output_tokens=100)
+    return Reply(answer, input_tokens=1000, output_tokens=100, model="claude-opus-5-6")
 
 
 def test_right_answers_get_full_marks_in_any_payee_order() -> None:
@@ -51,11 +51,16 @@ def test_no_usable_answer_gets_no_marks() -> None:
 
 
 def test_cost_counts_every_try() -> None:
-    first_try = Reply(None, input_tokens=1000, output_tokens=100)
+    first_try = Reply(None, input_tokens=1000, output_tokens=100, model="claude-opus-5-6")
     result = score(CLAIM, FakeProvider([first_try, reply(CLAIM)]), TODAY)
 
-    assert cost("claude-opus-5-6", [result]) == Decimal("0.012")
-    assert cost("another-model", [result]) is None
+    assert cost([result]) == Decimal("0.012")
+
+
+def test_cost_is_unknown_without_a_price() -> None:
+    result = score(CLAIM, FakeProvider([Reply(None, model="new-model"), Reply(None)]), TODAY)
+
+    assert cost([result]) is None
 
 
 def test_scores_keep_the_order_of_the_claims() -> None:

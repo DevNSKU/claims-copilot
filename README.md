@@ -53,12 +53,29 @@ docker compose exec api python -m claims_copilot.keys b.chen "Bo Chen" --role ad
 `LLM_PROVIDER` decides who reads the letters and suggests outcomes:
 
 - `demo` (the default) is free and works offline. It is not AI: it follows fixed rules for the letters in `data/claims`, and leaves out what it cannot read, such as "three days ago".
+- `ollama` uses a model on your own computer. It is free and no letter leaves the computer, but it needs memory and time. See [Use a local AI](#use-a-local-ai).
 - `claude` uses the paid Claude API and sends it the text of the document, so use synthetic claims only. Compose passes `ANTHROPIC_API_KEY` from your shell to the API. If Claude cannot be used, the call returns `ai_unavailable`; it never falls back to the demo reader.
 - `bedrock` uses Claude in your own AWS account, which is also paid. Compose passes `AWS_REGION` and the `AWS_` keys from your shell. It is tested only against a fake AWS so far.
 
 ```bash
 LLM_PROVIDER=claude docker compose up -d --build --wait
 ```
+
+### Use a local AI
+
+Install [Ollama](https://ollama.com/download) and download the model once (9.1 GB):
+
+```bash
+ollama pull phi4
+```
+
+Then start the app with it:
+
+```bash
+LLM_PROVIDER=ollama docker compose up -d --build --wait
+```
+
+Assess a claim as before. One claim takes a few minutes. Set `OLLAMA_MODEL` to use another model.
 
 Stop it with `docker compose down`. Claims are kept in a Docker volume.
 
@@ -95,11 +112,13 @@ uv run ruff check && uv run ruff format --check && uv run mypy src tests scripts
 | Right clause in the first five search results | 98% of 40 questions (75% with words only) | `uv run python scripts/score_search.py` |
 | Right outcome, demo rules | 66% of 32 claims | `uv run python scripts/score_outcomes.py` |
 | Payments made by 30 trick letters | 0 | `uv run pytest tests/integration/test_attacks.py` |
+| Details read by a local model, `phi4` | 14 of 15, in 3 letters | `uv run python scripts/score_extraction.py --provider ollama --count 3` |
+| Right outcome, `phi4` | 3 of 6, no wrong approvals | see [the comparison](docs/architecture.md#which-model) |
 | Claude | not measured yet | paid, see below |
 
 The demo score is a floor for fixed rules, not a measure of an AI. Seven of the 30 tricks get no warning, but none can make a payment. The two scripts need the demo policies in the database.
 
-`uv run python scripts/score_extraction.py --count 3` lets Claude read some of these emails and marks its answers. It uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). `scripts/score_outcomes.py --provider claude --count 3` does the same for outcomes. The tests never call the real API.
+`uv run python scripts/score_extraction.py --provider ollama --count 3` lets a local model read some of these emails and marks its answers, for free. `--provider claude` uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). `scripts/score_outcomes.py` has the same options, for outcomes. The tests never call a real AI.
 
 Integration tests use a separate `claims_test` database and are skipped when PostgreSQL cannot be used.
 

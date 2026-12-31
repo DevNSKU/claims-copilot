@@ -30,7 +30,8 @@ from claims_copilot.domain.proposals import Proposal, ProposalDraft
 from claims_copilot.domain.states import WrongStatusError, check_transition
 from claims_copilot.llm.record import LLMCall, cost_usd
 
-STUCK_AFTER = timedelta(minutes=10)
+# Longer than the slowest run: four questions to a local model, with four minutes for each.
+STUCK_AFTER = timedelta(minutes=20)
 STUCK = "The assessment stopped before it finished. Please start it again."
 ASSESSABLE = (ClaimStatus.RECEIVED, ClaimStatus.EXTRACTED)
 ACTIVE = (AssessmentStatus.QUEUED.value, AssessmentStatus.RUNNING.value)

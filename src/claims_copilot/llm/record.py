@@ -8,6 +8,7 @@ from time import perf_counter
 from typing import Any
 
 from claims_copilot.llm.base import LLMError, LLMProvider, Reply, Tool
+from claims_copilot.llm.ollama import NAME_PREFIX
 
 # US dollars per million tokens (input, output), checked 2026-12-23.
 PRICES = {
@@ -20,6 +21,8 @@ PRICES = {
 
 def cost_usd(model: str | None, input_tokens: int, output_tokens: int) -> Decimal | None:
     """The price of a call, or None if the price of this model is not known."""
+    if model is not None and model.startswith(NAME_PREFIX):
+        return Decimal("0")
     if model not in PRICES:
         return None
     input_price, output_price = PRICES[model]

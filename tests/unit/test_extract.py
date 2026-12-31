@@ -69,6 +69,14 @@ BAD_ANSWERS: dict[str, tuple[dict[str, Any] | None, str]] = {
         answer(payee_names=[found("Mallory", "Please pay Mallory")]),
         "payee_names.0: the evidence is not in the document",
     ),
+    "me instead of a name": (
+        answer(payee_names=[found("me", "Please pay me and Example Bank")]),
+        "payee_names.0: write the name of the person, not 'me'",
+    ),
+    "made-up name with a real quote": (
+        answer(claimant_name=found("Jordan Smith", "Jordan Rivera")),
+        "claimant_name: this name is not in the document",
+    ),
     "wrong policy number": (
         answer(policy_number=found("12345678", "POL-12345678")),
         "policy_number: must be POL- followed by 8 digits",

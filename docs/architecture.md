@@ -1,6 +1,6 @@
 # Architecture
 
-How Claims Copilot works, and how the local AI (Ollama) will fit in. What it must do is in [spec.md](spec.md). Parts marked **planned** are not built yet.
+How Claims Copilot works, also with a local AI (Ollama). What it must do is in [spec.md](spec.md).
 
 ## The whole picture
 
@@ -23,7 +23,7 @@ flowchart LR
     app --> db[("PostgreSQL<br>with pgvector")]
     assess --> choice{"LLM_PROVIDER"}
     choice --> demo["demo<br>fixed rules, free"]
-    choice -. planned .-> ollama["ollama<br>on this computer, free"]
+    choice --> ollama["ollama<br>on this computer, free"]
     choice --> bedrock["bedrock<br>Claude on AWS, paid"]
     choice --> claude["claude<br>Claude API, paid"]
 ```
@@ -107,6 +107,7 @@ A guardrail is a check that does not trust the letter or the AI. These work the 
 | | The letter is marked as data, and it cannot close that mark |
 | The AI's answer | It must fit a fixed form, or it is refused |
 | | Every detail needs a quote that is in the letter |
+| | A person must be called by a name from the letter, not "me" |
 | | An approval needs a real quote from a coverage clause |
 | | Without a quote that can be checked, the outcome becomes "needs information" |
 | Warnings for the adjuster | Text that looks like an instruction to the AI |
@@ -120,7 +121,7 @@ A guardrail is a check that does not trust the letter or the AI. These work the 
 
 Not every trick gets a warning: 7 of the 30 test tricks do not. None can make a payment, because the last line does not depend on spotting the trick.
 
-## The local AI: Ollama (planned)
+## The local AI: Ollama
 
 Ollama runs an AI model on your own computer. The letter never leaves it, and it costs nothing per claim.
 
@@ -142,45 +143,48 @@ Ollama runs next to Docker, not inside it, because on a Mac a container cannot u
 |---|---|---|
 | `LLM_PROVIDER` | `demo` | Set it to `ollama` |
 | `OLLAMA_URL` | `http://localhost:11434` | Compose uses `http://host.docker.internal:11434` |
-| `OLLAMA_MODEL` | Open, see below | The name of a model you have downloaded |
+| `OLLAMA_MODEL` | `phi4` | The name of a model you have downloaded |
+| `OLLAMA_CONTEXT` | `8192` | How many tokens the question and answer may have together. More needs more memory |
 
 ### How it is asked
 
-A new `OllamaProvider` has the same `ask` function as the other providers, so nothing else in the app changes. It calls `POST /api/chat` with:
+`OllamaProvider` has the same `ask` function as the other providers, so nothing else in the app changes. It calls `POST /api/chat` with:
 
 - `format`: the form to fill in, as a JSON schema. Ollama then answers in that shape. It works for models that cannot use tools.
 - `stream: false` and `temperature: 0`, for one complete and steady answer.
 - `num_ctx`: how much text the model can hold. It is always set, because Ollama's own default depends on the computer and can be too small.
+- `truncate: false` and `shift: false`: Ollama must refuse a text that is too long, and never drop a part of it.
+- `think: false`, for models that can think first. Thinking would make them much slower.
 
 ### What can go wrong
 
 | Problem | What the app does |
 |---|---|
 | Ollama is not running, or the model is missing | The run fails with a clear message and the claim is safe. It never falls back to another AI |
-| The letter is too long for `num_ctx` | It refuses before asking. Otherwise the model could miss the end of the letter without anyone knowing |
+| The letter is too long for `num_ctx` | Ollama refuses it and the run fails with a message. Otherwise the model could miss a part of the letter without anyone knowing |
 | The answer is cut off (`done_reason` is `length`) | It counts as no answer, so the second try starts |
 | The model invents a quote | The same guardrails as for Claude catch it |
-| A model name that runs in Ollama's cloud | It is refused, because the letter would leave the computer |
+| A model that runs in Ollama's cloud | It is refused, because the letter would leave the computer |
 
-### Speed
+### Which model
 
-First measurements, 2026-12-31, with `phi4` (9.1 GB) on an Apple M4 with 24 GB, while other programs used most of the memory:
+Measured on 2026-12-31 on an Apple M4 with 24 GB, while other programs used most of the memory. Both models got the same 3 letters and 6 policy questions:
 
-| Test | Result |
-|---|---|
-| Read one letter (`claim-003`), including loading the model | 97 seconds. All fields right |
-| One policy question with all 32 clauses | Not finished after 110 seconds |
-| Speed | Reads 32 tokens a second, writes 4.5 |
+| | `phi4` (9.1 GB) | `qwen3:4b` (2.5 GB) |
+|---|---|---|
+| Details read correctly | 14 of 15 | 9 of 15 |
+| Right outcome | 3 of 6 | 3 of 6 |
+| Wrong approvals | 0 | 1 |
+| Time for one letter | 69 to 144 seconds | 21 to 46 seconds |
+| Time for one policy question | 85 to 156 seconds | 27 to 63 seconds |
 
-One letter says nothing about quality in general. The speed leads to three decisions:
+`phi4` is the default, because a wrong approval costs more than a slow answer. All three of its wrong outcomes were "needs information" for a loss that the policy does not cover, so a person looks at them. This is a small test: it shows which model to start with, not how good either is. `phi4` was tested with the check for names, `qwen3:4b` before that check was added.
 
-1. **More time per call.** Today a call may take 30 seconds. A local call gets 4 minutes.
-2. **More time per run.** A run can need four calls. Today it counts as stuck after 10 minutes; with Ollama that becomes 20.
-3. **One call at a time.** Two calls at once would make both slower, so the second one waits.
+The speed led to three choices:
 
-### Open: which model
-
-`phi4` is too slow on a computer with little free memory. Step 2 of the plan compares it with a smaller model of 2 to 4 GB on the same claims. The smaller one becomes the default if it makes no more wrong approvals.
+1. **More time per call.** A local call may take 4 minutes. A Claude call gets 30 seconds.
+2. **More time per run.** A run can need four calls, so it counts as stuck after 20 minutes. This is the same for every provider.
+3. **One call at a time.** Two calls at once would make both slower, so the second one waits. With many claims at once, a waiting run can pass the 20 minutes.
 
 ## Later: Bedrock
 

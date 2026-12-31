@@ -20,7 +20,7 @@ from claims_copilot.domain.states import (
     WrongStatusError,
 )
 from claims_copilot.ingest.document import MAX_BYTES, DocumentError, DocumentProblem
-from claims_copilot.llm.base import LLMError
+from claims_copilot.llm.base import LLMError, LLMSetupError
 
 logger = logging.getLogger(__name__)
 
@@ -149,11 +149,12 @@ async def handle_key_reused(request: Request, exc: Exception) -> JSONResponse:
 
 async def handle_llm_error(request: Request, exc: Exception) -> JSONResponse:
     logger.error("The AI could not be used: %s", exc)
+    detail = str(exc) if isinstance(exc, LLMSetupError) else "Please try again later."
     return problem(
         request,
         HTTPStatus.SERVICE_UNAVAILABLE,
         "ai_unavailable",
-        "The AI could not be used. The claim has not changed. Please try again later.",
+        f"The AI could not be used. The claim has not changed. {detail}",
     )
 
 

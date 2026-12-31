@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 
@@ -12,7 +12,10 @@ class Settings(BaseSettings):
     database_url: str = ""
     postgres_password: SecretStr | None = None
     search_model: Path = Path("models/bge-small-en-v1.5")
-    llm_provider: Literal["demo", "claude", "bedrock"] = "demo"
+    llm_provider: Literal["demo", "ollama", "claude", "bedrock"] = "demo"
+    ollama_model: str = "phi4"
+    ollama_url: str = "http://localhost:11434"
+    ollama_context: int = Field(default=8192, ge=2048)
     claude_model: str = "claude-opus-5-6"
     bedrock_model: str = "global.anthropic.claude-opus-5-6"
 

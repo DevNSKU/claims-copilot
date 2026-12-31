@@ -245,6 +245,9 @@ def test_reader_name_says_when_it_is_paid() -> None:
     names = {name: reader_name(Settings(llm_provider=name)) for name in ("claude", "bedrock")}
 
     assert all("(paid)" in name for name in names.values())
+    assert reader_name(Settings(llm_provider="ollama", ollama_model="small")) == (
+        "Local model with Ollama, small (free)"
+    )
 
 
 def test_going_back_makes_admins_viewers(

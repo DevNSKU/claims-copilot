@@ -114,6 +114,8 @@ def reader_name(settings: Settings) -> str:
         return f"Claude, {settings.claude_model} (paid)"
     if settings.llm_provider == "bedrock":
         return f"Claude on AWS Bedrock, {settings.bedrock_model} (paid)"
+    if settings.llm_provider == "ollama":
+        return f"Local model with Ollama, {settings.ollama_model} (free)"
     return "Demo reader (free)"
 
 

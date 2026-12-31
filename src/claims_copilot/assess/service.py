@@ -14,7 +14,7 @@ from claims_copilot.domain.models import ActorKind, Claim, ClaimStatus
 from claims_copilot.domain.states import InvalidTransitionError, WrongStatusError
 from claims_copilot.ingest.hidden import has_hidden_text
 from claims_copilot.ingest.service import read_claim
-from claims_copilot.llm.base import LLMError, LLMProvider
+from claims_copilot.llm.base import LLMError, LLMProvider, LLMSetupError
 from claims_copilot.llm.record import RecordingProvider
 from claims_copilot.rag.search import ClauseSearch
 
@@ -40,7 +40,7 @@ class Assessor:
             self._assess(assessment)
         except LLMError as problem:
             logger.error("The AI could not be used: %s", problem)
-            error = AI_UNAVAILABLE
+            error = str(problem) if isinstance(problem, LLMSetupError) else AI_UNAVAILABLE
         except (ClaimChangedError, InvalidTransitionError, WrongStatusError):
             error = str(ClaimChangedError())
         except Exception:

@@ -110,4 +110,4 @@ Correct those fields and send the request again.
 
 ## ai_unavailable
 
-**Status 503.** The AI could not be used, for example because it did not answer in time or the API has no Claude credentials. The claim has not changed. The cause is in the server logs.
+**Status 503.** The AI could not be used, for example because it did not answer in time or the API has no Claude credentials. The claim has not changed. With a local model, `detail` says what to do, such as starting Ollama. For other causes, see the server logs.
