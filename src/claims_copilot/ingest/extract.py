@@ -29,6 +29,7 @@ from claims_copilot.llm.base import LLMProvider, Reply, Tool
 MAX_ATTEMPTS = 2
 MAX_NAME = 200
 MAX_DESCRIPTION = 5000
+NOT_NAMES = {"i", "me", "myself", "my", "we", "us", "ourselves"}
 POLICY_NUMBER: TypeAdapter[str] = TypeAdapter(PolicyNumber)
 MONEY: TypeAdapter[Decimal] = TypeAdapter(Money)
 
@@ -114,7 +115,12 @@ def check_reply(
             f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
             for item in error.errors()
         ]
-    return extraction, evidence_problems(extraction, document) + value_problems(extraction, today)
+    problems = [
+        *evidence_problems(extraction, document),
+        *name_problems(extraction, document),
+        *value_problems(extraction, today),
+    ]
+    return extraction, problems
 
 
 def fields(
@@ -146,6 +152,21 @@ def evidence_problems(extraction: ClaimExtraction, document: str) -> list[str]:
             problems.append(f"{name}: evidence is missing")
         elif quote not in text:
             problems.append(f"{name}: the evidence is not in the document")
+    return problems
+
+
+def name_problems(extraction: ClaimExtraction, document: str) -> list[str]:
+    """A person must be called by a name from the letter, not "me" and not an invented name."""
+    text = one_line(document).casefold()
+    problems = []
+    for name, field in fields(extraction):
+        if name != "claimant_name" and not name.startswith("payee_names"):
+            continue
+        value = one_line(str(field.value or "")).casefold()
+        if value in NOT_NAMES:
+            problems.append(f"{name}: write the name of the person, not {field.value!r}")
+        elif value not in text:
+            problems.append(f"{name}: this name is not in the document")
     return problems
 
 

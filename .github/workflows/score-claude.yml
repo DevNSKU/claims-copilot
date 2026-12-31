@@ -37,5 +37,5 @@ jobs:
         run: |
           uv sync --locked --no-build --dev
           uv run --locked --no-build python scripts/download_model.py
-          uv run --locked --no-build python scripts/score_extraction.py --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run --locked --no-build python scripts/score_extraction.py --provider claude --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"
           uv run --locked --no-build python scripts/score_outcomes.py --provider claude --count "$COUNT" | tee -a "$GITHUB_STEP_SUMMARY"

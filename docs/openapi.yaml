@@ -1,0 +1,1752 @@
+# Made by scripts/write_docs.py from the code. Do not edit it by hand.
+openapi: 3.1.0
+info:
+  title: Claims Copilot
+  version: 0.1.0
+paths:
+  /api/v1/claims:
+    post:
+      tags:
+      - claims
+      summary: Create Claim
+      operationId: create_claim_api_v1_claims_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: idempotency-key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^[!-~]{1,200}$
+          - type: 'null'
+          description: A new random value for each new claim. Send the same value when you retry.
+          title: Idempotency-Key
+        description: A new random value for each new claim. Send the same value when you retry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '200':
+          description: 'A retry: the claim the first request created.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - claims
+      summary: List Claims
+      operationId: list_claims_api_v1_claims_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/ClaimStatus'
+          - type: 'null'
+          title: Status
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 50
+          - type: 'null'
+          description: Part of a claim or policy number.
+          title: Q
+        description: Part of a claim or policy number.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimPage'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/upload:
+    post:
+      tags:
+      - claims
+      summary: Upload Claim
+      description: Start a claim from a PDF or plain text file. Its details are filled in later.
+      operationId: upload_claim_api_v1_claims_upload_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: idempotency-key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^[!-~]{1,200}$
+          - type: 'null'
+          description: A new random value for each new claim. Send the same value when you retry.
+          title: Idempotency-Key
+        description: A new random value for each new claim. Send the same value when you retry.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_claim_api_v1_claims_upload_post'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '200':
+          description: 'A retry: the claim the first request created.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/summary:
+    get:
+      tags:
+      - claims
+      summary: Summarise Claims
+      operationId: summarise_claims_api_v1_claims_summary_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimSummary'
+      security:
+      - HTTPBearer: []
+  /api/v1/claims/{claim_id}:
+    get:
+      tags:
+      - claims
+      summary: Get Claim
+      operationId: get_claim_api_v1_claims__claim_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/document:
+    get:
+      tags:
+      - claims
+      summary: Download Document
+      description: Download the original file, exactly as it was sent.
+      operationId: download_document_api_v1_claims__claim_id__document_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/pdf: {}
+            text/plain: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/extraction:
+    post:
+      tags:
+      - claims
+      summary: Extract Details
+      description: 'Read the claim''s document and fill in its details.
+
+
+        The demo reader is used unless LLM_PROVIDER is "claude", which uses the paid Claude API.'
+      operationId: extract_details_api_v1_claims__claim_id__extraction_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/fields:
+    patch:
+      tags:
+      - review
+      summary: Correct Details
+      description: Correct details. The claim then needs a new assessment.
+      operationId: correct_details_api_v1_claims__claim_id__fields_patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      - name: if-match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"\d{1,9}"$
+          description: The version you looked at, as "3".
+          title: If-Match
+        description: The version you looked at, as "3".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimChanges'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Claim'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/assessments:
+    post:
+      tags:
+      - review
+      summary: Start Assessment
+      description: Start the assistant in the background. Ask for the assessment again to see its progress.
+      operationId: start_assessment_api_v1_claims__claim_id__assessments_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assessment'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/assessments/{assessment_id}:
+    get:
+      tags:
+      - review
+      summary: Get Assessment
+      operationId: get_assessment_api_v1_claims__claim_id__assessments__assessment_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      - name: assessment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Assessment Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assessment'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/proposal:
+    get:
+      tags:
+      - review
+      summary: Get Proposal
+      operationId: get_proposal_api_v1_claims__claim_id__proposal_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Proposal'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/decision:
+    post:
+      tags:
+      - review
+      summary: Decide
+      description: Approve, reject or ask for information. Only an approval makes payment records.
+      operationId: decide_api_v1_claims__claim_id__decision_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      - name: idempotency-key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[!-~]{1,200}$
+          description: A new random value for each decision.
+          title: Idempotency-Key
+        description: A new random value for each decision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionBody'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionResult'
+        '200':
+          description: 'A retry: the first result, nothing new.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionResult'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/payments:
+    get:
+      tags:
+      - review
+      summary: Get Payments
+      operationId: get_payments_api_v1_claims__claim_id__payments_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payments'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/claims/{claim_id}/audit:
+    get:
+      tags:
+      - review
+      summary: Get History
+      description: Everything that happened to the claim, oldest first.
+      operationId: get_history_api_v1_claims__claim_id__audit_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Claim Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/policies/{policy_number}:
+    get:
+      tags:
+      - policies
+      summary: Get Policy
+      operationId: get_policy_api_v1_policies__policy_number__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: policy_number
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^POL-\d{8}$
+          title: Policy Number
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Policy'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/policy-forms/{form_code}/clauses:
+    get:
+      tags:
+      - policies
+      summary: Search Clauses
+      description: The clauses of one policy form that fit best, best first.
+      operationId: search_clauses_api_v1_policy_forms__form_code__clauses_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: form_code
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Form Code
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: What to look for.
+          title: Q
+        description: What to look for.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 5
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClauseResults'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /health:
+    get:
+      tags:
+      - health
+      summary: Health
+      description: Healthy only when the database answers.
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+                title: Response Health Health Get
+components:
+  schemas:
+    ActorKind:
+      type: string
+      enum:
+      - user
+      - system
+      - ai
+      title: ActorKind
+    Amounts:
+      properties:
+        covered_loss:
+          type: string
+          title: Covered Loss
+        limit:
+          type: string
+          title: Limit
+        after_limit:
+          type: string
+          title: After Limit
+        deductible:
+          type: string
+          title: Deductible
+        payable:
+          type: string
+          title: Payable
+        currency:
+          $ref: '#/components/schemas/Currency'
+          default: USD
+      additionalProperties: false
+      type: object
+      required:
+      - covered_loss
+      - limit
+      - after_limit
+      - deductible
+      - payable
+      title: Amounts
+      description: How the payable amount is worked out, step by step. The AI never does this.
+    Assessment:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        claim_id:
+          type: string
+          format: uuid
+          title: Claim Id
+        status:
+          $ref: '#/components/schemas/AssessmentStatus'
+        step:
+          anyOf:
+          - $ref: '#/components/schemas/AssessmentStep'
+          - type: 'null'
+        error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error
+          description: What went wrong, safe to show.
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+        finished_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Finished At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - claim_id
+      - status
+      - created_at
+      title: Assessment
+    AssessmentStatus:
+      type: string
+      enum:
+      - queued
+      - running
+      - succeeded
+      - failed
+      title: AssessmentStatus
+    AssessmentStep:
+      type: string
+      enum:
+      - reading
+      - checking_policy
+      - proposing
+      title: AssessmentStep
+    AuditEvent:
+      properties:
+        claim_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Claim Id
+        actor_kind:
+          $ref: '#/components/schemas/ActorKind'
+        actor_user_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor User Id
+        actor_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Actor Name
+        action:
+          type: string
+          title: Action
+        before:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Before
+        after:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: After
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+        at:
+          type: string
+          format: date-time
+          title: At
+      additionalProperties: false
+      type: object
+      required:
+      - actor_kind
+      - action
+      title: AuditEvent
+    Body_upload_claim_api_v1_claims_upload_post:
+      properties:
+        file:
+          type: string
+          format: binary
+          contentMediaType: application/octet-stream
+          title: File
+      type: object
+      required:
+      - file
+      title: Body_upload_claim_api_v1_claims_upload_post
+    Citation:
+      properties:
+        section_id:
+          type: string
+          title: Section Id
+        heading:
+          type: string
+          title: Heading
+        quote:
+          type: string
+          title: Quote
+      additionalProperties: false
+      type: object
+      required:
+      - section_id
+      - heading
+      - quote
+      title: Citation
+    Claim:
+      properties:
+        policy_number:
+          anyOf:
+          - type: string
+            pattern: ^POL-\d{8}$
+          - type: 'null'
+          title: Policy Number
+        claimant_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Claimant Name
+        loss_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Loss Date
+        reported_amount:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reported Amount
+        currency:
+          $ref: '#/components/schemas/Currency'
+          default: USD
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        payees:
+          items:
+            $ref: '#/components/schemas/Payee-Output'
+          type: array
+          title: Payees
+        documents:
+          items:
+            $ref: '#/components/schemas/ClaimDocument'
+          type: array
+          title: Documents
+        warnings:
+          items:
+            $ref: '#/components/schemas/ClaimWarning'
+          type: array
+          title: Warnings
+        extraction:
+          anyOf:
+          - $ref: '#/components/schemas/SavedExtraction'
+          - type: 'null'
+        id:
+          type: string
+          format: uuid
+          title: Id
+        claim_number:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Claim Number
+          description: Set when the claim is saved.
+        status:
+          $ref: '#/components/schemas/ClaimStatus'
+          default: RECEIVED
+        version:
+          type: integer
+          minimum: 1.0
+          title: Version
+          description: Goes up by one on every change.
+          default: 1
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      additionalProperties: false
+      type: object
+      title: Claim
+      description: A saved claim. A claim that starts from a document has no details until it is read.
+    ClaimChanges:
+      properties:
+        policy_number:
+          anyOf:
+          - type: string
+            pattern: ^POL-\d{8}$
+          - type: 'null'
+          title: Policy Number
+        claimant_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 1
+          - type: 'null'
+          title: Claimant Name
+        loss_date:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Loss Date
+        reported_amount:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Reported Amount
+        description:
+          anyOf:
+          - type: string
+            maxLength: 5000
+            minLength: 1
+          - type: 'null'
+          title: Description
+        payees:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/Payee-Input'
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Payees
+        reason:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Reason
+          description: Why the details change.
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      title: ClaimChanges
+      description: Corrections by an adjuster. Details that are left out stay as they are.
+    ClaimCreate:
+      properties:
+        policy_number:
+          type: string
+          pattern: ^POL-\d{8}$
+          title: Policy Number
+        claimant_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Claimant Name
+        loss_date:
+          type: string
+          format: date
+          title: Loss Date
+        reported_amount:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: string
+          title: Reported Amount
+        currency:
+          $ref: '#/components/schemas/Currency'
+          default: USD
+        description:
+          type: string
+          maxLength: 5000
+          minLength: 1
+          title: Description
+        payees:
+          items:
+            $ref: '#/components/schemas/PayeeCreate'
+          type: array
+          minItems: 1
+          title: Payees
+      additionalProperties: false
+      type: object
+      required:
+      - policy_number
+      - claimant_name
+      - loss_date
+      - reported_amount
+      - description
+      - payees
+      title: ClaimCreate
+    ClaimDocument:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        kind:
+          $ref: '#/components/schemas/DocumentKind'
+        filename:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Filename
+        size_bytes:
+          type: integer
+          exclusiveMinimum: 0.0
+          title: Size Bytes
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - kind
+      - filename
+      - size_bytes
+      - sha256
+      title: ClaimDocument
+    ClaimExtraction:
+      properties:
+        policy_number:
+          $ref: '#/components/schemas/ExtractedText'
+          description: Policy number, such as POL-12345678.
+        claimant_name:
+          $ref: '#/components/schemas/ExtractedText'
+          description: Full name of the person making the claim.
+        loss_date:
+          $ref: '#/components/schemas/ExtractedDate'
+          description: The day the damage or loss happened.
+        reported_amount:
+          $ref: '#/components/schemas/ExtractedMoney'
+          description: The total amount claimed.
+        description:
+          $ref: '#/components/schemas/ExtractedText'
+          description: What happened, in one short sentence.
+        payee_names:
+          items:
+            $ref: '#/components/schemas/ExtractedText'
+          type: array
+          title: Payee Names
+          description: Everyone the document asks to be paid.
+      additionalProperties: false
+      type: object
+      title: ClaimExtraction
+    ClaimPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Claim'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      title: ClaimPage
+    ClaimStatus:
+      type: string
+      enum:
+      - RECEIVED
+      - EXTRACTED
+      - NEEDS_INFO
+      - PROPOSED
+      - PAID
+      - REJECTED
+      title: ClaimStatus
+    ClaimSummary:
+      properties:
+        by_status:
+          additionalProperties:
+            type: integer
+          propertyNames:
+            $ref: '#/components/schemas/ClaimStatus'
+          type: object
+          title: By Status
+        approved_today:
+          type: integer
+          title: Approved Today
+      type: object
+      required:
+      - by_status
+      - approved_today
+      title: ClaimSummary
+    ClaimWarning:
+      properties:
+        code:
+          $ref: '#/components/schemas/WarningCode'
+        claim_number:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Claim Number
+          description: For duplicate_document, the first claim that has the same file.
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      title: ClaimWarning
+      description: Something for a person to check. A warning never stops a claim.
+    Clause:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        section_id:
+          type: string
+          title: Section Id
+          description: The clause number in the policy, such as III.A.
+        heading:
+          type: string
+          title: Heading
+        heading_path:
+          type: string
+          title: Heading Path
+        kind:
+          $ref: '#/components/schemas/ClauseKind'
+        text:
+          type: string
+          title: Text
+        score:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Score
+          description: Higher fits the search better.
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - section_id
+      - heading
+      - heading_path
+      - kind
+      - text
+      title: Clause
+      description: One numbered rule of a policy form.
+    ClauseKind:
+      type: string
+      enum:
+      - coverage
+      - exclusion
+      - condition
+      - definition
+      - deductible
+      - limit
+      title: ClauseKind
+    ClauseResults:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Clause'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: ClauseResults
+    Currency:
+      type: string
+      enum:
+      - USD
+      title: Currency
+    Decision:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        claim_id:
+          type: string
+          format: uuid
+          title: Claim Id
+        proposal_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Proposal Id
+        action:
+          $ref: '#/components/schemas/DecisionAction'
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        split:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/Payee-Output'
+            type: array
+          - type: 'null'
+          title: Split
+        split_changed:
+          type: boolean
+          title: Split Changed
+          default: false
+        decided_by:
+          type: string
+          format: uuid
+          title: Decided By
+        decided_at:
+          type: string
+          format: date-time
+          title: Decided At
+      additionalProperties: false
+      type: object
+      required:
+      - claim_id
+      - action
+      - decided_by
+      title: Decision
+    DecisionAction:
+      type: string
+      enum:
+      - approve
+      - reject
+      - request_info
+      title: DecisionAction
+    DecisionBody:
+      properties:
+        action:
+          $ref: '#/components/schemas/DecisionAction'
+        proposal_version:
+          type: integer
+          minimum: 1.0
+          title: Proposal Version
+          description: The version you looked at.
+        split:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/PayeeCreate'
+            type: array
+          - type: 'null'
+          title: Split
+          description: Only to change the proposed split, or to fill in empty shares.
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Reason
+          description: Needed unless you approve what was proposed.
+      additionalProperties: false
+      type: object
+      required:
+      - action
+      - proposal_version
+      title: DecisionBody
+      description: 'The payable amount is not here: it always comes from the proposal.'
+    DecisionResult:
+      properties:
+        claim:
+          $ref: '#/components/schemas/Claim'
+        decision:
+          $ref: '#/components/schemas/Decision'
+        payments:
+          items:
+            $ref: '#/components/schemas/Payment'
+          type: array
+          title: Payments
+      additionalProperties: false
+      type: object
+      required:
+      - claim
+      - decision
+      - payments
+      title: DecisionResult
+    DocumentKind:
+      type: string
+      enum:
+      - pdf
+      - text
+      title: DocumentKind
+    ExtractedDate:
+      properties:
+        raw:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Raw
+          description: The date as written in the document.
+        value:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Value
+          description: The date as YYYY-MM-DD, or null if the document does not say.
+        evidence:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Evidence
+          description: Exact words copied from the document that support the value.
+      additionalProperties: false
+      type: object
+      title: ExtractedDate
+    ExtractedMoney:
+      properties:
+        raw:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Raw
+          description: The amount as written in the document.
+        value:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Value
+          description: The amount as a plain number such as 1234.50, or null if not given.
+        evidence:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Evidence
+          description: Exact words copied from the document that support the value.
+      additionalProperties: false
+      type: object
+      title: ExtractedMoney
+    ExtractedText:
+      properties:
+        value:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Value
+          description: null if the document does not say.
+        evidence:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Evidence
+          description: Exact words copied from the document that support the value.
+      additionalProperties: false
+      type: object
+      title: ExtractedText
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    History:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+        ai_cost_usd:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ai Cost Usd
+          description: What the AI cost for this claim so far. Null if a price is not known.
+      type: object
+      required:
+      - items
+      - total
+      - limit
+      - offset
+      - ai_cost_usd
+      title: History
+    Outcome:
+      type: string
+      enum:
+      - APPROVE
+      - REJECT
+      - NEEDS_INFO
+      title: Outcome
+    Payee-Input:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/PayeeRole'
+          - type: 'null'
+        share_percent:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            exclusiveMinimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Share Percent
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: Payee
+      description: A saved payee. The role and share stay empty until someone decides them.
+    Payee-Output:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/PayeeRole'
+          - type: 'null'
+        share_percent:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Share Percent
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: Payee
+      description: A saved payee. The role and share stay empty until someone decides them.
+    PayeeCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        role:
+          $ref: '#/components/schemas/PayeeRole'
+        share_percent:
+          anyOf:
+          - type: number
+            maximum: 100.0
+            exclusiveMinimum: 0.0
+          - type: string
+          title: Share Percent
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - role
+      - share_percent
+      title: PayeeCreate
+    PayeeRole:
+      type: string
+      enum:
+      - insured
+      - mortgagee
+      - contractor
+      - other
+      title: PayeeRole
+    Payment:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        decision_id:
+          type: string
+          format: uuid
+          title: Decision Id
+        payee_name:
+          type: string
+          title: Payee Name
+        amount:
+          type: string
+          title: Amount
+        currency:
+          $ref: '#/components/schemas/Currency'
+          default: USD
+        status:
+          type: string
+          title: Status
+          default: created
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - decision_id
+      - payee_name
+      - amount
+      title: Payment
+    Payments:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Payment'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: Payments
+    Policy:
+      properties:
+        policy_number:
+          type: string
+          pattern: ^POL-\d{8}$
+          title: Policy Number
+        form_code:
+          type: string
+          title: Form Code
+          description: The policy wording that applies.
+        insured_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Insured Name
+        mortgagee_name:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 1
+          - type: 'null'
+          title: Mortgagee Name
+        coverage_limit:
+          type: string
+          title: Coverage Limit
+          description: The most the policy pays for one loss.
+        deductible:
+          type: string
+          title: Deductible
+          description: The part of a loss the insured person pays.
+        currency:
+          $ref: '#/components/schemas/Currency'
+          default: USD
+        start_date:
+          type: string
+          format: date
+          title: Start Date
+          description: The first day with cover.
+        end_date:
+          type: string
+          format: date
+          title: End Date
+          description: The day the cover ends. This day is not covered.
+      additionalProperties: false
+      type: object
+      required:
+      - policy_number
+      - form_code
+      - insured_name
+      - coverage_limit
+      - deductible
+      - start_date
+      - end_date
+      title: Policy
+    Proposal:
+      properties:
+        outcome:
+          $ref: '#/components/schemas/Outcome'
+        reason:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Reason
+        amounts:
+          $ref: '#/components/schemas/Amounts'
+        split:
+          items:
+            $ref: '#/components/schemas/ProposedPayee'
+          type: array
+          title: Split
+        citations:
+          items:
+            $ref: '#/components/schemas/Citation'
+          type: array
+          title: Citations
+        warnings:
+          items:
+            $ref: '#/components/schemas/ProposalWarning'
+          type: array
+          title: Warnings
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+          description: The AI that suggested the outcome.
+        id:
+          type: string
+          format: uuid
+          title: Id
+        claim_id:
+          type: string
+          format: uuid
+          title: Claim Id
+        version:
+          type: integer
+          minimum: 1.0
+          title: Version
+        label:
+          type: string
+          const: proposal
+          title: Label
+          default: proposal
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - outcome
+      - reason
+      - amounts
+      - split
+      - citations
+      - warnings
+      - claim_id
+      - version
+      title: Proposal
+    ProposalWarning:
+      properties:
+        code:
+          $ref: '#/components/schemas/ProposalWarningCode'
+        message:
+          type: string
+          title: Message
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      - message
+      title: ProposalWarning
+    ProposalWarningCode:
+      type: string
+      enum:
+      - instruction_in_document
+      - hidden_text
+      - larger_amount_in_document
+      - above_limit
+      - claimant_not_insured
+      - payee_not_on_policy
+      - quote_not_in_policy
+      title: ProposalWarningCode
+    ProposedPayee:
+      properties:
+        name:
+          type: string
+          title: Name
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/PayeeRole'
+          - type: 'null'
+        share_percent:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Share Percent
+        amount:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Amount
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: ProposedPayee
+      description: The share and amount stay empty when a person has to decide them.
+    SavedExtraction:
+      properties:
+        model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Model
+          description: The AI that read the document.
+        fields:
+          anyOf:
+          - $ref: '#/components/schemas/ClaimExtraction'
+          - type: 'null'
+        missing:
+          items:
+            type: string
+          type: array
+          title: Missing
+        problems:
+          items:
+            type: string
+          type: array
+          title: Problems
+      additionalProperties: false
+      type: object
+      required:
+      - fields
+      - missing
+      - problems
+      title: SavedExtraction
+      description: What the AI read, kept as it was, with what was missing or failed a check.
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    WarningCode:
+      type: string
+      enum:
+      - duplicate_document
+      - policy_not_found
+      - policy_not_active
+      title: WarningCode
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      description: Your API key.
+      scheme: bearer

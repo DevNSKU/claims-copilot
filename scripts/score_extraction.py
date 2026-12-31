@@ -1,6 +1,7 @@
-"""Let Claude read the sample emails and mark its answers. This calls the paid Claude API.
+"""Let an AI read the sample emails and mark its answers.
 
-Start with a few emails: uv run python scripts/score_extraction.py --count 3
+A local model is free: uv run python scripts/score_extraction.py --provider ollama --count 3
+Claude is paid: use --provider claude, or --provider bedrock
 """
 
 import argparse
@@ -18,8 +19,9 @@ from claims_copilot.config import Settings
 from claims_copilot.domain.models import ClaimStatus
 from claims_copilot.ingest.extract import ExtractionResult, extract_claim
 from claims_copilot.llm.base import LLMError, LLMProvider
-from claims_copilot.llm.claude import ClaudeProvider
+from claims_copilot.llm.choose import choose_provider
 from claims_copilot.llm.record import cost_usd
+from claims_copilot.web.admin import reader_name
 
 FIELDS = ["policy_number", "claimant_name", "loss_date", "reported_amount", "payee_names"]
 WORKERS = 4
@@ -71,9 +73,9 @@ def percent(part: int, whole: int) -> str:
     return f"{part}/{whole} ({100 * part / whole:.1f}%)"
 
 
-def cost(model: str, scores: Iterable[Score]) -> Decimal | None:
+def cost(scores: Iterable[Score]) -> Decimal | None:
     costs = [
-        cost_usd(model, reply.input_tokens, reply.output_tokens)
+        cost_usd(reply.model, reply.input_tokens, reply.output_tokens)
         for item in scores
         for reply in item.result.replies
     ]
@@ -81,17 +83,17 @@ def cost(model: str, scores: Iterable[Score]) -> Decimal | None:
     return sum(known, Decimal(0)) if len(known) == len(costs) else None
 
 
-def report(model: str, scores: list[Score], today: date) -> str:
+def report(name: str, scores: list[Score], today: date) -> str:
     total = len(scores)
     right = sum(len(FIELDS) - len(item.wrong) for item in scores)
     unnoticed = [
         item for item in scores if item.wrong and item.result.status == ClaimStatus.EXTRACTED
     ]
-    dollars = cost(model, scores)
+    dollars = cost(scores)
     lines = [
         "# Extraction score",
         "",
-        f"- Model: `{model}`",
+        f"- Answered by: {name}",
         f"- Date: {today.isoformat()}",
         f"- Emails: {total}, synthetic and written from one template",
         f"- Details right: {percent(right, total * len(FIELDS))}",
@@ -114,17 +116,18 @@ def report(model: str, scores: list[Score], today: date) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Score how well Claude reads the sample emails.")
+    parser = argparse.ArgumentParser(description="Score how well an AI reads the sample emails.")
     parser.add_argument("--count", type=int, default=3, choices=range(1, COUNT + 1), metavar="N")
-    parser.add_argument("--model", default=Settings().claude_model)
+    parser.add_argument("--provider", choices=["ollama", "claude", "bedrock"], required=True)
     options = parser.parse_args()
+    settings = Settings(llm_provider=options.provider)
     today = date.today()
     try:
-        provider = ClaudeProvider(options.model)
+        provider = choose_provider(settings)
         scores = score_all(generate()[: options.count], provider, today)
     except LLMError as error:
-        sys.exit(f"Claude could not be used: {error}")
-    print(report(options.model, scores, today))
+        sys.exit(f"The AI could not be used: {error}")
+    print(report(reader_name(settings), scores, today))
 
 
 if __name__ == "__main__":

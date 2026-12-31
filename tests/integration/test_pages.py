@@ -91,6 +91,43 @@ def test_wrong_form_shows_the_problem(
     assert message in alert[1]
 
 
+def test_typed_values_stay_after_a_mistake(browser: TestClient) -> None:
+    url = upload(browser)
+    form = decision_form(browser.post(f"{url}/assess").text, share=["150"], reason="Agreed <today>")
+
+    decision = browser.post(f"{url}/decide", data=form).text
+
+    assert "Share percent must be less than or equal to 100" in decision
+    assert 'value="150"' in decision
+    assert "Agreed &lt;today&gt;</textarea>" in decision
+
+    details = {"version": "1", "claimant_name": "Jo Rivera", "loss_date": "2999-01-01"}
+    correction = browser.post(f"{url}/correct", data={**details, "reason": "Typo"}).text
+
+    assert 'value="Jo Rivera"' in correction
+    assert 'value="2999-01-01"' in correction
+    assert 'value="Typo"' in correction
+
+
+def test_details_are_not_called_missing_before_the_letter_is_read(browser: TestClient) -> None:
+    page = browser.get(upload(browser)).text
+
+    assert "Not read yet" in page
+    assert "Missing" not in page
+
+
+def test_browser_gets_a_page_for_an_error(browser: TestClient) -> None:
+    html = {"Accept": "text/html"}
+
+    lost = browser.get("/claims/00000000-0000-4000-8000-00000000dead", headers=html)
+    api = browser.get("/api/v1/claims/nothing", headers=html)
+
+    assert lost.status_code == 404
+    assert "This claim was not found." in lost.text
+    assert "All claims" in lost.text
+    assert api.headers["content-type"] == "application/problem+json"
+
+
 def test_correct_the_details(browser: TestClient) -> None:
     url = upload(browser)
     page = browser.get(url).text

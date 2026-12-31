@@ -5,8 +5,9 @@ What Claims Copilot must do, how well, and in which order it is built. Read this
 | Document | Answers |
 |---|---|
 | [architecture.md](architecture.md) | How the parts work together, and why |
-| [db_diagram.sql](db_diagram.sql) | Which tables there are and which rules the database enforces |
+| [schema.sql](schema.sql) | Which tables there are and which rules the database enforces |
 | [api.md](api.md) | How another program talks to the app |
+| [openapi.yaml](openapi.yaml) | Every endpoint and field, made from the code |
 | [errors.md](errors.md) | What each API error means |
 | [decisions](decisions/README.md) | Which choices were made and what they cost |
 
@@ -35,13 +36,13 @@ Claims Copilot does the reading and searching, and suggests an outcome with quot
 
 ## Functional requirements
 
-What the app does. **Done** is built and tested, **Partly** is explained in the text, **Next** is planned below, **Later** has no date.
+What the app does. **Done** is built and tested, **Partly** is explained in the text, **Later** has no date.
 
 | ID | The app must | Status |
 |---|---|---|
 | **Letter** | | |
 | FR-01 | Start a claim from a PDF or text file | Done |
-| FR-02 | Refuse other file types and files over 5 MB, and say why | Done |
+| FR-02 | Refuse other file types and files over 5 MB, and say why. The content decides the type, not the name, so any readable text is accepted | Done |
 | FR-03 | Keep the original file and its fingerprint (SHA-256) | Done |
 | FR-04 | Warn if the same file came in before | Done |
 | FR-05 | Read the policy number, name, date, amount, description and payees | Done |
@@ -80,10 +81,10 @@ What the app does. **Done** is built and tested, **Partly** is explained in the 
 | FR-34 | Fail the checks when a score drops. Partly: only for the free parts | Partly |
 | FR-35 | Offer read-only tools to an AI assistant (MCP) | Done |
 | **Local AI** | | |
-| FR-38 | Read letters and suggest outcomes with a model on this computer, through Ollama | Next |
-| FR-39 | Say so clearly when Ollama is not running or the model is missing | Next |
-| FR-40 | Refuse a letter that is too long for the model, and never read only a part of it | Next |
-| FR-41 | Score any provider with the same scripts | Next |
+| FR-38 | Read letters and suggest outcomes with a model on this computer, through Ollama | Done |
+| FR-39 | Say so clearly when Ollama is not running or the model is missing | Done |
+| FR-40 | Refuse a letter that is too long for the model, and never read only a part of it | Done |
+| FR-41 | Score any provider with the same scripts | Done |
 
 FR-21 is part of FR-20.
 
@@ -98,18 +99,18 @@ How well the app does it.
 | ID | Requirement | Target | Now |
 |---|---|---|---|
 | NFR-01 | Pages are fast | 95% of reads under 300 ms with 10,000 claims | Not measured |
-| NFR-02 | A suggestion is ready soon | Paid AI: 60 seconds. Local AI: 5 minutes | Not measured for a whole claim |
+| NFR-02 | A suggestion is ready soon | Paid AI: 60 seconds. Local AI: 5 minutes | Local: about 3 minutes, in 2 claims with `phi4`. Paid: not measured |
 | NFR-03 | A long AI call does not block the page | Runs in the background | Done |
 | NFR-05 | A change is saved completely or not at all | One transaction with its history | Done |
 | NFR-07 | No payment is made twice | Enforced by the database | Done |
-| NFR-10 | Details are read correctly | 95% of fields | Not measured with a real AI |
+| NFR-10 | Details are read correctly | 95% of fields | `phi4`: 14 of 15 in 3 letters. Claude: not measured |
 | NFR-11 | The right clause is found | 90% in the first five | 98% of 40 questions |
 | NFR-12 | Every quote shown is in the policy | 100% | Enforced by code |
-| NFR-13 | The outcome is right | 85% of claims | 66% of 32 with the demo rules, not an AI |
+| NFR-13 | The outcome is right | 85% of claims | `phi4`: 3 of 6. Demo rules, not an AI: 66% of 32 |
 | NFR-16 | A trick letter cannot make a payment | 0 payments | 0 of 30. Seven of them get no warning |
 | NFR-19 | Logs hold no names, letters or policy numbers | None | Done |
 | NFR-23 | Development and tests are free | No paid calls in tests | Done |
-| NFR-37 | With the local AI, a letter never leaves the computer | No outside calls | Next |
+| NFR-37 | With the local AI, a letter never leaves the computer | No outside calls | A cloud model is refused |
 
 ## Plan
 
@@ -117,8 +118,8 @@ Each step is one or more pull requests, and it is finished only when its check p
 
 | Step | What | Finished when |
 |---|---|---|
-| 1 | These documents | They match the app |
-| 2 | **Ollama provider:** `LLM_PROVIDER=ollama` | A claim goes from letter to payment record with the network off |
+| 1, done | These documents | They match the app |
+| 2, done | **Ollama provider:** `LLM_PROVIDER=ollama` | A claim goes from letter to payment record with only this computer. Not tried yet with the internet switched off |
 | 3 | **Guardrails and scores with the local model** | The 30 trick letters make no payment, and the real scores are in the README |
 | 4 | **Bedrock** | The same checks pass with Claude on AWS, and the cost of a claim is known |
 | 5 | Version 1.0.0 | A fresh copy runs with only the README |

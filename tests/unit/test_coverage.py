@@ -11,8 +11,7 @@ from claims_copilot.assess.propose import propose
 from claims_copilot.domain.models import Claim, Payee, PayeeRole
 from claims_copilot.domain.policies import Clause, Policy
 from claims_copilot.domain.proposals import ProposalDraft, propose_split, work_out_amounts
-from claims_copilot.llm.base import Reply
-from claims_copilot.llm.claude import require_every_field
+from claims_copilot.llm.base import Reply, require_every_field
 from claims_copilot.llm.demo import DemoProvider
 from claims_copilot.llm.fake import FakeProvider
 from claims_copilot.rag.chunking import split_form

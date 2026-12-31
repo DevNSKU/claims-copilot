@@ -1,12 +1,11 @@
 """Ask Claude to fill in a form, directly or through AWS, with the official Anthropic library."""
 
 from dataclasses import replace
-from typing import Any
 
 from anthropic import Anthropic, AnthropicBedrock, AnthropicError
 from anthropic.types import Message
 
-from claims_copilot.llm.base import LLMError, Reply, Tool
+from claims_copilot.llm.base import LLMError, Reply, Tool, require_every_field
 
 MAX_TOKENS = 16_000
 TIMEOUT_SECONDS = 30.0
@@ -72,16 +71,3 @@ def read_response(response: Message, tool: Tool) -> Reply:
         output_tokens=response.usage.output_tokens,
         model=response.model,
     )
-
-
-def require_every_field(schema: dict[str, Any]) -> dict[str, Any]:
-    """Make Claude write every field, using null for "not in the document"."""
-    definitions = {
-        name: (
-            {**definition, "required": list(definition["properties"])}
-            if "properties" in definition
-            else definition
-        )
-        for name, definition in schema.get("$defs", {}).items()
-    }
-    return {**schema, "$defs": definitions, "required": list(schema["properties"])}

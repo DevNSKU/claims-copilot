@@ -1,0 +1,21 @@
+flowchart LR
+    person["Adjuster, viewer or admin<br>(browser)"] --> pages
+    program["Another program"] --> rest
+    assistant["AI assistant"] --> mcp["MCP server<br>(read only)"] --> rest
+    subgraph app["The app (FastAPI, Python)"]
+        pages["Web pages"]
+        rest["REST API"]
+        assess["Assistant<br>read, check, suggest"]
+        search["Policy search<br>words and meaning"]
+        guards["Guardrails<br>checks in code"]
+        pages --> assess
+        rest --> assess
+        assess --> search
+        assess --> guards
+    end
+    app --> db[("PostgreSQL<br>with pgvector")]
+    assess --> choice{"LLM_PROVIDER"}
+    choice --> demo["demo<br>fixed rules, free"]
+    choice --> ollama["ollama<br>on this computer, free"]
+    choice --> bedrock["bedrock<br>Claude on AWS, paid"]
+    choice --> claude["claude<br>Claude API, paid"]

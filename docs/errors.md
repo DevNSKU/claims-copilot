@@ -106,8 +106,8 @@ Correct those fields and send the request again.
 
 ## service_unavailable
 
-**Status 503.** `/health` returns this when the API cannot reach the database. Try again shortly. With Docker Compose, check the database with `docker compose ps`.
+**Status 503.** The API cannot reach the database. Try again shortly. Sending a decision again with the same `Idempotency-Key` never pays twice. With Docker Compose, check the database with `docker compose ps`.
 
 ## ai_unavailable
 
-**Status 503.** The AI could not be used, for example because it did not answer in time or the API has no Claude credentials. The claim has not changed. The cause is in the server logs.
+**Status 503.** The AI could not be used, for example because it did not answer in time or the API has no Claude credentials. The claim has not changed. With a local model, `detail` says what to do, such as starting Ollama. For other causes, see the server logs.

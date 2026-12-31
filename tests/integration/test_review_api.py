@@ -12,7 +12,7 @@ from sqlalchemy import Engine, text
 
 from claims_copilot.api.claims import get_llm_provider
 from claims_copilot.db.session import make_session_factory
-from claims_copilot.llm.base import LLMError, Reply, Tool
+from claims_copilot.llm.base import LLMError, LLMSetupError, Reply, Tool
 from claims_copilot.main import create_app
 from claims_copilot.seed import add_policies, add_users
 
@@ -195,6 +195,25 @@ def test_broken_ai_leaves_the_claim_as_it_was(client: TestClient, engine: Engine
         assert connection.scalar(text("SELECT status FROM llm_calls")) == "error"
     app.dependency_overrides.clear()
     assert assess(client, claim)["status"] == "succeeded"
+
+
+class StoppedOllama:
+    def ask(self, system: str, prompt: str, tool: Tool) -> Reply:
+        raise LLMSetupError("Start Ollama, then try again.")
+
+
+def test_adjuster_sees_what_the_ai_needs(client: TestClient) -> None:
+    claim = upload(client)
+    app: Any = client.app
+    app.dependency_overrides[get_llm_provider] = StoppedOllama
+
+    failed = assess(client, claim)
+    refused = client.post(f"{claim}/extraction").json()
+
+    assert failed["error"] == "Start Ollama, then try again."
+    assert refused["code"] == "ai_unavailable"
+    assert "Start Ollama" in refused["detail"]
+    app.dependency_overrides.clear()
 
 
 def test_only_one_assessment_at_a_time(client: TestClient, engine: Engine) -> None:

@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .env
 .env.*
+!.env.example
 *.log
 .tmp-*
 .mypy_cache/
@@ -16,3 +17,4 @@ build/
 models/
 coverage.xml
 .scannerwork/
+.playwright-mcp/

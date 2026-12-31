@@ -1,13 +1,17 @@
-"""Write docs/db_diagram.sql from the tables in the code: uv run python scripts/write_schema.py"""
+"""Write docs/schema.sql and docs/openapi.yaml from the code: make docs"""
 
 from pathlib import Path
 
+import yaml
 from sqlalchemy import create_engine
 from sqlalchemy.schema import CreateIndex, CreateTable
 
 from claims_copilot.db.tables import Base
+from claims_copilot.main import app
 
-SCHEMA = Path(__file__).parents[1] / "docs" / "db_diagram.sql"
+DOCS = Path(__file__).parents[1] / "docs"
+SCHEMA = DOCS / "schema.sql"
+OPENAPI = DOCS / "openapi.yaml"
 
 PURPOSE = {
     "users": "People who can sign in: admin, adjuster or viewer.",
@@ -29,7 +33,7 @@ PURPOSE = {
 
 BEFORE = """\
 -- The database of Claims Copilot (PostgreSQL 17 with pgvector).
--- Made by scripts/write_schema.py from src/claims_copilot/db/tables.py. Do not edit it by hand.
+-- Made by scripts/write_docs.py from src/claims_copilot/db/tables.py. Do not edit it by hand.
 -- The app creates its tables with the migrations in migrations/versions, not with this file.
 
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -63,6 +67,12 @@ def schema() -> str:
     return "\n".join([*parts, AFTER])
 
 
+def openapi() -> str:
+    spec = yaml.safe_dump(app.openapi(), sort_keys=False, allow_unicode=True, width=100)
+    return f"# Made by scripts/write_docs.py from the code. Do not edit it by hand.\n{spec}"
+
+
 if __name__ == "__main__":
-    SCHEMA.write_text(schema(), encoding="utf-8")
-    print(f"Wrote {SCHEMA}")
+    for path, content in [(SCHEMA, schema()), (OPENAPI, openapi())]:
+        path.write_text(content, encoding="utf-8")
+        print(f"Wrote {path}")
