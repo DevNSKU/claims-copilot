@@ -14,7 +14,7 @@ All claims, people and policies in this repository are synthetic. Policy wording
 
 Warnings point out letters with instructions to the AI, hidden PDF text, payees who are not on the policy, and files that came in before. Every step goes into a history that the database refuses to change.
 
-Read more: [specification](docs/spec.md), [architecture](docs/architecture.md), [database](docs/db_diagram.sql), [API](docs/api.md) and [decisions](docs/decisions/README.md).
+Read more: [specification](docs/spec.md), [architecture](docs/architecture.md), [database](docs/schema.sql), [API](docs/api.md) ([OpenAPI](docs/openapi.yaml)) and [decisions](docs/decisions/README.md).
 
 ## Run it
 
@@ -24,7 +24,7 @@ Requires Docker. First make a password for your local database. Do this once: th
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
 ```
 
-Then start the app:
+All settings are listed in [.env.example](.env.example). Then start the app:
 
 ```bash
 docker compose up -d --build --wait
@@ -87,21 +87,23 @@ Requires [uv](https://docs.astral.sh/uv/), Python 3.12 and Docker. Make the `.en
 uv sync --locked --no-build
 uv run pre-commit install
 uv run python scripts/download_model.py
-docker compose up -d --wait db
-uv run alembic upgrade head
-uv run python -m claims_copilot.seed
-uv run fastapi dev src/claims_copilot/main.py
+make dev
 ```
 
 The model (134 MB, free, from Hugging Face) lets the policy search understand meaning. It runs on your computer and sends no text anywhere.
 
-This serves the API at http://localhost:8000/docs and reloads on every change. The seed command adds the demo claims; running it again keeps existing claims as they are. PostgreSQL listens on port 5433. Set `DATABASE_URL` to use another database.
+`make dev` starts the database, updates its tables, adds the demo claims and serves the API at http://localhost:8000/docs. It reloads on every change. If port 8000 is in use, run `make dev PORT=8020`. Running it again keeps existing claims as they are. PostgreSQL listens on port 5433. Set `DATABASE_URL` to use another database.
 
 Run the checks:
 
 ```bash
-uv run ruff check && uv run ruff format --check && uv run mypy src tests scripts && uv run pytest
+make lint
+make test
 ```
+
+After a change to the tables or the API, run `make docs` to update `docs/schema.sql` and `docs/openapi.yaml`. A test fails if they are out of date.
+
+[CLAUDE.md](CLAUDE.md) holds the rules for AI coding assistants, and `.claude/agents` has three helpers for Claude Code: `architect` reviews a plan, `backend-builder` builds one slice, and `verifier` runs the checks.
 
 `data/claims` has 40 synthetic claim emails (`.txt` and `.pdf`), each with the correct answers (`.json`), for measuring how well the AI reads a claim. `uv run python scripts/generate_claims.py` writes the same claims every time, and their policies in `src/claims_copilot/demo_policies.json`.
 

@@ -1,5 +1,5 @@
 -- The database of Claims Copilot (PostgreSQL 17 with pgvector).
--- Made by scripts/write_schema.py from src/claims_copilot/db/tables.py. Do not edit it by hand.
+-- Made by scripts/write_docs.py from src/claims_copilot/db/tables.py. Do not edit it by hand.
 -- The app creates its tables with the migrations in migrations/versions, not with this file.
 
 CREATE EXTENSION IF NOT EXISTS vector;

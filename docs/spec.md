@@ -5,8 +5,9 @@ What Claims Copilot must do, how well, and in which order it is built. Read this
 | Document | Answers |
 |---|---|
 | [architecture.md](architecture.md) | How the parts work together, and why |
-| [db_diagram.sql](db_diagram.sql) | Which tables there are and which rules the database enforces |
+| [schema.sql](schema.sql) | Which tables there are and which rules the database enforces |
 | [api.md](api.md) | How another program talks to the app |
+| [openapi.yaml](openapi.yaml) | Every endpoint and field, made from the code |
 | [errors.md](errors.md) | What each API error means |
 | [decisions](decisions/README.md) | Which choices were made and what they cost |
 

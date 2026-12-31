@@ -192,7 +192,7 @@ The app already has a Bedrock provider, tested only against a fake AWS. Moving f
 
 ## The database
 
-The full definition is in [db_diagram.sql](db_diagram.sql). These are the links between the main tables:
+The full definition is in [schema.sql](schema.sql). These are the links between the main tables:
 
 ```mermaid
 erDiagram
