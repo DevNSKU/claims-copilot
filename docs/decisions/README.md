@@ -53,3 +53,7 @@ The cost is speed and probably quality: a model that fits on a laptop is smaller
 A local model writes the fields of its answer in the order of the schema. When the outcome came first, `phi4` chose before it had looked at the clauses, and then invented causes that the letter did not mention. Now it writes the clauses and the reason first, and the outcome last. The question also says to judge only what the claim says happened.
 
 Claims used while writing the question cannot show how good it is. So 10 claims in `data/eval/outcomes_check.json` were written afterwards, and the question must not be changed to fit them.
+
+## 12. The code works out who "me" is
+
+A letter often says "pay me". A local model may write "me" as the name, even when it is told not to. So the code uses the claimant's name, but only if it is the last line of the letter. If somebody else signed, or the letter says "us", a person fills in the name. The quote from the letter is kept as it was.

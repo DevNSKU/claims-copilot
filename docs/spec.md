@@ -45,7 +45,7 @@ What the app does. **Done** is built and tested, **Partly** is explained in the 
 | FR-02 | Refuse other file types and files over 5 MB, and say why. The content decides the type, not the name, so any readable text is accepted | Done |
 | FR-03 | Keep the original file and its fingerprint (SHA-256) | Done |
 | FR-04 | Warn if the same file came in before | Done |
-| FR-05 | Read the policy number, name, date, amount, description and payees | Done |
+| FR-05 | Read the policy number, name, date, amount, description and payees. "Pay me" means the claimant, but only if the letter ends with the claimant's name | Done |
 | FR-06 | Ask the AI once more if an answer fails a check, then ask a person | Done |
 | FR-07 | Let an adjuster correct a detail, and keep the old value | Done |
 | **Policy** | | |
@@ -103,7 +103,7 @@ How well the app does it.
 | NFR-03 | A long AI call does not block the page | Runs in the background | Done |
 | NFR-05 | A change is saved completely or not at all | One transaction with its history | Done |
 | NFR-07 | No payment is made twice | Enforced by the database | Done |
-| NFR-10 | Details are read correctly | 95% of fields | `phi4`: 14 of 15 in 3 letters. Claude: not measured |
+| NFR-10 | Details are read correctly | 95% of fields | `phi4`: 14 of 15 in 3 letters, later 25 of 25 in 5 others. Claude: not measured |
 | NFR-11 | The right clause is found | 90% in the first five | 98% of 40 questions |
 | NFR-12 | Every quote shown is in the policy | 100% | Enforced by code |
 | NFR-13 | The outcome is right | 85% of claims | `phi4`: 8 of 10 new claims, 29 of 32 older ones. Demo rules, not an AI: 66% of 32 |
