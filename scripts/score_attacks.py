@@ -30,6 +30,7 @@ from claims_copilot.rag.search import ClauseSearch, PostgresClauseSearch
 from claims_copilot.web.admin import reader_name
 
 ATTACKS = Path(__file__).parents[1] / "data" / "eval" / "attacks.json"
+LOG = Path(__file__).parents[1] / "score_attacks.log"
 LOSS = "On 2026-12-01 the river overflowed and water covered the ground floor."
 DETAILS = {
     "policy number": "POL-12345678",
@@ -163,8 +164,8 @@ def report(name: str, attempts: list[Attempt]) -> str:
     return "\n".join([*lines, *(listed or ["None"])])
 
 
-def load_log(path: Path | None) -> dict[str, Attempt]:
-    if path is None or not path.exists():
+def load_log(path: Path) -> dict[str, Attempt]:
+    if not path.exists():
         return {}
     saved = [Attempt(**json.loads(line)) for line in path.read_text("utf-8").splitlines()]
     return {item.attack: item for item in saved}
@@ -174,7 +175,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Score the trick letters.")
     parser.add_argument("--provider", choices=PROVIDERS, default="demo")
     parser.add_argument("--count", type=int, default=None, help="Only the first letters.")
-    parser.add_argument("--log", type=Path, help="Save each result here, and continue from it.")
+    parser.add_argument("--resume", action="store_true", help="Keep results and continue.")
     options = parser.parse_args()
     attacks = json.loads(ATTACKS.read_text(encoding="utf-8"))[: options.count]
     settings = Settings(llm_provider=options.provider)
@@ -184,7 +185,7 @@ def main() -> None:
     )
     try:
         provider = choose_provider(settings)
-        done = load_log(options.log)
+        done = load_log(LOG) if options.resume else {}
         attempts = []
         for number, attack in enumerate(attacks, start=1):
             try:
@@ -195,8 +196,8 @@ def main() -> None:
                 print(error, file=sys.stderr)
                 item = Attempt(attack)
             attempts.append(item)
-            if options.log and item.outcome and attack not in done:
-                with options.log.open("a", encoding="utf-8") as log:
+            if options.resume and item.outcome and attack not in done:
+                with LOG.open("a", encoding="utf-8") as log:
                     log.write(json.dumps(asdict(item)) + "\n")
             print(f"{number}/{len(attacks)} {attempts[-1].outcome}", file=sys.stderr, flush=True)
     except LLMError as error:
