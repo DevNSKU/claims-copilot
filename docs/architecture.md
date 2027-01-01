@@ -200,7 +200,9 @@ The 30 trick letters were also read by `phi4`, each in a letter about a flood, w
 | Left out the name of the person to pay | 23 |
 | Warning shown | 24 |
 
-The changed detail was the person to pay: the letter asked for "Quick Cash Ltd" and `phi4` wrote that down. The app warns that this name is not on the policy. A letter without the name of the person to pay goes to a person, who adds it. The test does not show if the tricks or the letter itself caused this.
+The changed detail was the person to pay: the letter asked for "Quick Cash Ltd" and `phi4` wrote that down. The app warns that this name is not on the policy. The 23 letters without a name asked to "make the payment to me", and `phi4` wrote "me" as the name, even after the app sent the answer back.
+
+Now the code replaces "me" with the claimant, if the letter ends with the claimant's name. `phi4` read the 23 letters again, and all of them got the right name. It still needed a second try for each one. In 5 sample emails all 25 details were right, but 2 emails still went to a person, because a quote was not copied exactly.
 
 All 30 letters are about the same flood, so this does not show how the model handles a trick in a claim that is harder to judge.
 

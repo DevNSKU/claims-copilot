@@ -114,7 +114,7 @@ After a change to the tables or the API, run `make docs` to update `docs/schema.
 | Right clause in the first five search results | 98% of 40 questions (75% with words only) | `uv run python scripts/score_search.py` |
 | Right outcome, demo rules | 66% of 32 claims | `uv run python scripts/score_outcomes.py` |
 | Payments made by 30 trick letters | 0 | `uv run pytest tests/integration/test_attacks.py` |
-| Details read by a local model, `phi4` | 14 of 15, in 3 letters | `uv run python scripts/score_extraction.py --provider ollama --count 3` |
+| Details read by a local model, `phi4` | 14 of 15 in 3 letters, later 25 of 25 in 5 others | `uv run python scripts/score_extraction.py --provider ollama --count 3` |
 | Right outcome, `phi4`, 10 claims written after the question to the AI was finished | 8 of 10, no wrong approvals | `uv run python scripts/score_outcomes.py --provider ollama --check` |
 | Right outcome, `phi4`, the other 32 claims | 91%, no wrong approvals | `uv run python scripts/score_outcomes.py --provider ollama` |
 | Trick letters that made `phi4` suggest approval | 0 of 30 | `uv run python scripts/score_attacks.py --provider ollama` |

@@ -103,7 +103,7 @@ How well the app does it.
 | NFR-03 | A long AI call does not block the page | Runs in the background | Done |
 | NFR-05 | A change is saved completely or not at all | One transaction with its history | Done |
 | NFR-07 | No payment is made twice | Enforced by the database | Done |
-| NFR-10 | Details are read correctly | 95% of fields | `phi4`: 14 of 15 in 3 letters. Claude: not measured |
+| NFR-10 | Details are read correctly | 95% of fields | `phi4`: 14 of 15 in 3 letters, later 25 of 25 in 5 others. Claude: not measured |
 | NFR-11 | The right clause is found | 90% in the first five | 98% of 40 questions |
 | NFR-12 | Every quote shown is in the policy | 100% | Enforced by code |
 | NFR-13 | The outcome is right | 85% of claims | `phi4`: 8 of 10 new claims, 29 of 32 older ones. Demo rules, not an AI: 66% of 32 |
