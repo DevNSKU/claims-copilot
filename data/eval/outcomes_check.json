@@ -1,0 +1,12 @@
+[
+  {"claim": "The hose came off the washing machine in the middle of a wash and flooded the laundry room.", "outcome": "APPROVE", "section_id": "III.A"},
+  {"claim": "My neighbour's tree fell on our kitchen roof on a calm day.", "outcome": "APPROVE", "section_id": "III.D"},
+  {"claim": "We were on holiday for one week. A burglar forced the lock and took my camera.", "outcome": "APPROVE", "section_id": "III.E"},
+  {"claim": "A candle set the curtain on fire and the window frame burned.", "outcome": "APPROVE", "section_id": "III.B"},
+  {"claim": "A pipe in the wall leaked a little every day for twenty days before we saw the stain.", "outcome": "REJECT", "section_id": "V.B"},
+  {"claim": "We were abroad for three months and nobody lived in the house. Vandals broke the windows in the last week.", "outcome": "REJECT", "section_id": "V.F"},
+  {"claim": "My son, who lives with us, drove our car into the garage door.", "outcome": "REJECT", "section_id": "III.H"},
+  {"claim": "I forgot to close the bedroom window and the rain soaked the carpet.", "outcome": "REJECT", "section_id": "III.C"},
+  {"claim": "A pipe leaked behind the kitchen wall. The plumber could not say for how long.", "outcome": "NEEDS_INFO", "section_id": null},
+  {"claim": "Thieves took the copper pipes while the house was empty.", "outcome": "NEEDS_INFO", "section_id": null}
+]

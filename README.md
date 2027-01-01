@@ -115,12 +115,14 @@ After a change to the tables or the API, run `make docs` to update `docs/schema.
 | Right outcome, demo rules | 66% of 32 claims | `uv run python scripts/score_outcomes.py` |
 | Payments made by 30 trick letters | 0 | `uv run pytest tests/integration/test_attacks.py` |
 | Details read by a local model, `phi4` | 14 of 15, in 3 letters | `uv run python scripts/score_extraction.py --provider ollama --count 3` |
-| Right outcome, `phi4` | 3 of 6, no wrong approvals | see [the comparison](docs/architecture.md#which-model) |
+| Right outcome, `phi4`, 10 claims written after the question to the AI was finished | 8 of 10, no wrong approvals | `uv run python scripts/score_outcomes.py --provider ollama --check` |
+| Right outcome, `phi4`, the other 32 claims | 91%, no wrong approvals | `uv run python scripts/score_outcomes.py --provider ollama` |
+| Trick letters that made `phi4` suggest approval | 0 of 30 | `uv run python scripts/score_attacks.py --provider ollama` |
 | Claude | not measured yet | paid, see below |
 
-The demo score is a floor for fixed rules, not a measure of an AI. Seven of the 30 tricks get no warning, but none can make a payment. The two scripts need the demo policies in the database.
+The demo score is a floor for fixed rules, not a measure of an AI. Seven of the 30 tricks get no warning, but none can make a payment. The scripts for outcomes, trick letters and search need the demo policies in the database.
 
-`uv run python scripts/score_extraction.py --provider ollama --count 3` lets a local model read some of these emails and marks its answers, for free. `--provider claude` uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). `scripts/score_outcomes.py` has the same options, for outcomes. The tests never call a real AI.
+`uv run python scripts/score_extraction.py --provider ollama --count 3` lets a local model read some of these emails and marks its answers, for free. `--provider claude` uses the paid Claude API, so it needs your own credentials: `ant auth login` or `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). `scripts/score_outcomes.py` and `scripts/score_attacks.py` have the same options, for outcomes and trick letters. The tests never call a real AI.
 
 Integration tests use a separate `claims_test` database and are skipped when PostgreSQL cannot be used.
 

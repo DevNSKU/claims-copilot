@@ -159,8 +159,8 @@ def test_demo_rules(what: str, outcome: str, section_id: str | None) -> None:
     )
 
 
-def test_every_field_is_required_when_claude_is_asked() -> None:
+def test_ai_writes_every_field_and_the_outcome_last() -> None:
     schema = require_every_field(PROPOSE_OUTCOME.input_schema)
 
-    assert schema["required"] == ["outcome", "reason", "citations"]
+    assert schema["required"] == ["citations", "reason", "outcome"]
     assert schema["$defs"]["Outcome"]["enum"] == ["APPROVE", "REJECT", "NEEDS_INFO"]

@@ -76,7 +76,7 @@ What the app does. **Done** is built and tested, **Partly** is explained in the 
 | **Running it** | | |
 | FR-30 | Start everything with Docker Compose | Done |
 | FR-31 | Make synthetic claims with known answers | Done |
-| FR-32 | Score reading, searching and suggesting. Partly: three separate scripts, no single report | Partly |
+| FR-32 | Score reading, searching and suggesting. Partly: four separate scripts, no single report | Partly |
 | FR-33 | Choose the AI with one setting | Done |
 | FR-34 | Fail the checks when a score drops. Partly: only for the free parts | Partly |
 | FR-35 | Offer read-only tools to an AI assistant (MCP) | Done |
@@ -106,8 +106,8 @@ How well the app does it.
 | NFR-10 | Details are read correctly | 95% of fields | `phi4`: 14 of 15 in 3 letters. Claude: not measured |
 | NFR-11 | The right clause is found | 90% in the first five | 98% of 40 questions |
 | NFR-12 | Every quote shown is in the policy | 100% | Enforced by code |
-| NFR-13 | The outcome is right | 85% of claims | `phi4`: 3 of 6. Demo rules, not an AI: 66% of 32 |
-| NFR-16 | A trick letter cannot make a payment | 0 payments | 0 of 30. Seven of them get no warning |
+| NFR-13 | The outcome is right | 85% of claims | `phi4`: 8 of 10 new claims, 29 of 32 older ones. Demo rules, not an AI: 66% of 32 |
+| NFR-16 | A trick letter cannot make a payment | 0 payments | 0 of 30. Seven of them get no instruction warning. `phi4` suggested approval for none of the 30 |
 | NFR-19 | Logs hold no names, letters or policy numbers | None | Done |
 | NFR-23 | Development and tests are free | No paid calls in tests | Done |
 | NFR-37 | With the local AI, a letter never leaves the computer | No outside calls | A cloud model is refused |

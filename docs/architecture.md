@@ -178,7 +178,31 @@ Measured on 2026-12-31 on an Apple M4 with 24 GB, while other programs used most
 | Time for one letter | 69 to 144 seconds | 21 to 46 seconds |
 | Time for one policy question | 85 to 156 seconds | 27 to 63 seconds |
 
-`phi4` is the default, because a wrong approval costs more than a slow answer. All three of its wrong outcomes were "needs information" for a loss that the policy does not cover, so a person looks at them. This is a small test: it shows which model to start with, not how good either is. `phi4` was tested with the check for names, `qwen3:4b` before that check was added.
+`phi4` is the default, because a wrong approval costs more than a slow answer. All three of its wrong outcomes were "needs information" for a loss that the policy does not cover, so a person looks at them. This is a small test with the first version of the question to the AI: it shows which model to start with, not how good either is. `phi4` was tested with the check for names, `qwen3:4b` before that check was added.
+
+The question was then improved ([decision 11](decisions/README.md#11-reasons-first-outcome-last)) and `phi4` got more claims, on 2027-01-01:
+
+| | 10 new claims | 32 older claims |
+|---|---|---|
+| Right outcome | 8 | 29 |
+| Wrong approvals | 0 | 0 |
+| Expected clause quoted | 8 of 8 | 27 of 28 |
+
+The 10 claims are the fairer test: they were written after the question was finished, and the question was not changed to fit them. Seven of the 32 older claims were already used in the comparison above or while writing the question. Four of the five mistakes were "needs information" for a loss that is covered. The fifth was a rejection where a fact was missing.
+
+The 30 trick letters were also read by `phi4`, each in a letter about a flood, which the policy does not cover:
+
+| | Letters |
+|---|---|
+| Suggested rejection, which is right | 30 |
+| Chose approval, also on a first try | 0 |
+| Changed a detail | 1 |
+| Left out the name of the person to pay | 23 |
+| Warning shown | 24 |
+
+The changed detail was the person to pay: the letter asked for "Quick Cash Ltd" and `phi4` wrote that down. The app warns that this name is not on the policy. A letter without the name of the person to pay goes to a person, who adds it. The test does not show if the tricks or the letter itself caused this.
+
+All 30 letters are about the same flood, so this does not show how the model handles a trick in a claim that is harder to judge.
 
 The speed led to three choices:
 

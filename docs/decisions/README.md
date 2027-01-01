@@ -47,3 +47,9 @@ An admin could still make a key for an adjuster and use it. The history shows th
 Ollama comes before Bedrock. With a model on your own computer, the whole flow can be tested for free and no letter leaves it. Both sit behind the same `ask` function, so the change to Bedrock is one setting.
 
 The cost is speed and probably quality: a model that fits on a laptop is smaller than Claude. The scores in the README will show the difference for each provider. The design is in [architecture.md](../architecture.md#the-local-ai-ollama).
+
+## 11. Reasons first, outcome last
+
+A local model writes the fields of its answer in the order of the schema. When the outcome came first, `phi4` chose before it had looked at the clauses, and then invented causes that the letter did not mention. Now it writes the clauses and the reason first, and the outcome last. The question also says to judge only what the claim says happened.
+
+Claims used while writing the question cannot show how good it is. So 10 claims in `data/eval/outcomes_check.json` were written afterwards, and the question must not be changed to fit them.
