@@ -103,7 +103,7 @@ make test
 
 After a change to the tables or the API, run `make docs` to update `docs/schema.sql` and `docs/openapi.yaml`. A test fails if they are out of date.
 
-[CLAUDE.md](CLAUDE.md) holds the rules for AI coding assistants, and `.claude/agents` has three helpers for Claude Code: `architect` reviews a plan, `backend-builder` builds one slice, and `verifier` runs the checks. After that, the change is tested in a real browser with the [Playwright MCP](https://github.com/microsoft/playwright-mcp).
+[CLAUDE.md](CLAUDE.md) holds the rules for AI coding assistants, and `.claude/agents` has three helpers for Claude Code: `architect` reviews a plan, `backend-builder` builds one slice, and `verifier` runs the tests and checks the documents and security. After that, the change is tested in a real browser with the [Playwright MCP](https://github.com/microsoft/playwright-mcp).
 
 `data/claims` has 40 synthetic claim emails (`.txt` and `.pdf`), each with the correct answers (`.json`), for measuring how well the AI reads a claim. `uv run python scripts/generate_claims.py` writes the same claims every time, and their policies in `src/claims_copilot/demo_policies.json`.
 
