@@ -58,7 +58,7 @@ Run `make lint` and `make test` after every code change. Skipped integration tes
 1. Update `docs/spec.md` if the app must do something new.
 2. `architect` reviews the plan.
 3. `backend-builder` builds one slice with its tests.
-4. `verifier` runs the checks.
+4. `verifier` runs the tests and checks the documents and security.
 5. Test the change in a real browser with the Playwright MCP, as described below. Fix what it finds, add a test for it, and repeat steps 4 and 5.
 6. Open a pull request. A person reviews and merges it.
 

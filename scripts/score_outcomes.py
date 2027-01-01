@@ -3,6 +3,7 @@
 The demo rules are free: uv run python scripts/score_outcomes.py
 A local model is free too, but slow: add --provider ollama --count 3
 Claude is paid: add --provider claude --count 3, or --provider bedrock
+Add --check for the claims that were not used to write the question.
 """
 
 import argparse
@@ -26,7 +27,10 @@ from claims_copilot.rag.embed import load_embedder
 from claims_copilot.rag.search import ClauseSearch, PostgresClauseSearch
 from claims_copilot.web.admin import reader_name
 
-CASES = Path(__file__).parents[1] / "data" / "eval" / "outcomes.json"
+DATA = Path(__file__).parents[1] / "data" / "eval"
+CASES = DATA / "outcomes.json"
+# Written after the question to the AI was finished. Do not change the question to fit these.
+CHECK_CASES = DATA / "outcomes_check.json"
 FORM = "HO-DEMO"
 PROVIDERS = ["demo", "ollama", "claude", "bedrock"]
 
@@ -57,8 +61,8 @@ class Answer:
         return self.case.section_id in {item.section_id for item in self.result.citations}
 
 
-def load_cases() -> list[Case]:
-    items = json.loads(CASES.read_text(encoding="utf-8"))
+def load_cases(path: Path = CASES) -> list[Case]:
+    items = json.loads(path.read_text(encoding="utf-8"))
     return [Case(item["claim"], Outcome(item["outcome"]), item["section_id"]) for item in items]
 
 
@@ -103,6 +107,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Score the suggested outcomes.")
     parser.add_argument("--provider", choices=PROVIDERS, default="demo")
     parser.add_argument("--count", type=int, default=None, help="Only the first cases.")
+    parser.add_argument("--check", action="store_true", help="Use the claims kept apart.")
     options = parser.parse_args()
     settings = Settings(llm_provider=options.provider)
     engine = make_engine(settings.database_url)
@@ -111,7 +116,13 @@ def main() -> None:
     )
     try:
         provider = choose_provider(settings)
-        answers = [answer(case, search, provider) for case in load_cases()[: options.count]]
+        cases = load_cases(CHECK_CASES if options.check else CASES)[: options.count]
+        answers = []
+        for number, case in enumerate(cases, start=1):
+            answers.append(answer(case, search, provider))
+            print(
+                f"{number}/{len(cases)} {answers[-1].result.outcome}", file=sys.stderr, flush=True
+            )
     except LLMError as error:
         sys.exit(f"The AI could not be used: {error}")
     finally:
