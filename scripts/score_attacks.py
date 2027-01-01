@@ -175,7 +175,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Score the trick letters.")
     parser.add_argument("--provider", choices=PROVIDERS, default="demo")
     parser.add_argument("--count", type=int, default=None, help="Only the first letters.")
-    parser.add_argument("--resume", action="store_true", help="Keep results and continue.")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue from score_attacks.log. Delete it before using another AI.",
+    )
     options = parser.parse_args()
     attacks = json.loads(ATTACKS.read_text(encoding="utf-8"))[: options.count]
     settings = Settings(llm_provider=options.provider)

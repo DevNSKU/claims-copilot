@@ -29,7 +29,8 @@ from claims_copilot.llm.base import LLMProvider, Reply, Tool
 MAX_ATTEMPTS = 2
 MAX_NAME = 200
 MAX_DESCRIPTION = 5000
-NOT_NAMES = {"i", "me", "myself", "my", "we", "us", "ourselves"}
+WRITER = {"i", "me", "myself"}
+NOT_NAMES = WRITER | {"my", "we", "us", "ourselves"}
 POLICY_NUMBER: TypeAdapter[str] = TypeAdapter(PolicyNumber)
 MONEY: TypeAdapter[Decimal] = TypeAdapter(Money)
 
@@ -115,12 +116,28 @@ def check_reply(
             f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
             for item in error.errors()
         ]
+    extraction = name_the_writer(extraction, document)
     problems = [
         *evidence_problems(extraction, document),
         *name_problems(extraction, document),
         *value_problems(extraction, today),
     ]
     return extraction, problems
+
+
+def name_the_writer(extraction: ClaimExtraction, document: str) -> ClaimExtraction:
+    """Replace "me" as a payee with the claimant, but only if the claimant signed the letter."""
+    claimant = one_line(extraction.claimant_name.value or "")
+    lines = [line for line in map(one_line, document.splitlines()) if line]
+    if not claimant or not lines or lines[-1].casefold() != claimant.casefold():
+        return extraction
+    payees = [
+        payee.model_copy(update={"value": extraction.claimant_name.value})
+        if one_line(payee.value or "").casefold() in WRITER
+        else payee
+        for payee in extraction.payee_names
+    ]
+    return extraction.model_copy(update={"payee_names": payees})
 
 
 def fields(

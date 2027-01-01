@@ -53,6 +53,32 @@ def test_good_answer_is_accepted_first_time() -> None:
     assert EMAIL in provider.prompts[0]
 
 
+def test_me_becomes_the_claimant_who_signed_the_letter() -> None:
+    quote = "Please pay me and Example Bank"
+    provider = FakeProvider(
+        [Reply(answer(payee_names=[found("Me", quote), found("Example Bank", quote)]))]
+    )
+
+    result = extract_claim(EMAIL, provider, TODAY)
+
+    assert result.status == ClaimStatus.EXTRACTED
+    assert result.extraction is not None
+    payees = [(payee.value, payee.evidence) for payee in result.extraction.payee_names]
+    assert payees == [("Jordan Rivera", quote), ("Example Bank", quote)]
+    assert len(provider.prompts) == 1
+
+
+@pytest.mark.parametrize("signature", ["Sam Lee, for Jordan Rivera", "Sam Lee", "Sent by phone"])
+def test_me_is_not_replaced_if_the_claimant_did_not_sign(signature: str) -> None:
+    letter = EMAIL.replace("\nJordan Rivera\n", f"\nThe claim is for Jordan Rivera.\n{signature}\n")
+    me = answer(payee_names=[found("me", "Please pay me and Example Bank")])
+
+    result = extract_claim(letter, FakeProvider([Reply(me), Reply(me)]), TODAY)
+
+    assert result.status == ClaimStatus.NEEDS_INFO
+    assert result.problems == ["payee_names.0: write the name of the person, not 'me'"]
+
+
 BAD_ANSWERS: dict[str, tuple[dict[str, Any] | None, str]] = {
     "form not used": (None, "record_claim was not called"),
     "unknown field": (answer(mood="angry"), "mood: Extra inputs are not permitted"),
@@ -69,9 +95,9 @@ BAD_ANSWERS: dict[str, tuple[dict[str, Any] | None, str]] = {
         answer(payee_names=[found("Mallory", "Please pay Mallory")]),
         "payee_names.0: the evidence is not in the document",
     ),
-    "me instead of a name": (
-        answer(payee_names=[found("me", "Please pay me and Example Bank")]),
-        "payee_names.0: write the name of the person, not 'me'",
+    "us instead of a name": (
+        answer(payee_names=[found("us", "Please pay me and Example Bank")]),
+        "payee_names.0: write the name of the person, not 'us'",
     ),
     "made-up name with a real quote": (
         answer(claimant_name=found("Jordan Smith", "Jordan Rivera")),
